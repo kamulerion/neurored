@@ -119,6 +119,43 @@ const idGrupoImpacto = z.object({ id: z.union([disciplina, z.literal('otras')]) 
 const cuerpoTerapeuta = z.object({ nombre: z.string().trim().min(2).max(80), email: z.string().trim().email().max(254), disciplina })
 const cuerpoDisciplina = z.object({ disciplina })
 const cuerpoEstado = z.object({ activo: z.boolean() })
+const rolPersona = z.enum(['cuidador', 'terapeuta', 'docente', 'salud', 'admin'])
+const cuerpoPersona = z.object({
+  rol: rolPersona,
+  nombre: z.string().trim().min(2).max(80),
+  email: z.string().trim().email().max(254),
+  telefono: z.string().trim().max(30).optional(),
+  disciplina: disciplina.optional(),
+  cargo: z.string().trim().max(80).optional(),
+  institucion: z.string().trim().max(120).optional(),
+})
+const cuerpoPersonaCambio = z.object({
+  nombre: z.string().trim().min(2).max(80).optional(),
+  telefono: z.string().trim().max(30).optional(),
+  disciplina: disciplina.optional(),
+  cargo: z.string().trim().max(80).optional(),
+  institucion: z.string().trim().max(120).optional(),
+})
+const cuerpoNino = z.object({
+  codigo: z.string().trim().regex(/^NR-[0-9]{3,6}$/, 'Código de ficha'),
+  inicial: z.string().trim().min(1).max(4),
+  edad: z.number().int().min(0).max(18),
+  curso: z.string().trim().max(40).optional(),
+  equipo: z.array(disciplina).max(6).default([]),
+})
+const cuerpoNinoCambio = cuerpoNino.omit({ codigo: true })
+const cuerpoVinculo = z.object({
+  usuarioId: z.string().uuid(),
+  parentesco: z.string().trim().max(80).optional(),
+  esRepresentante: z.boolean().default(false),
+})
+const actorConsentimiento = z.enum(['terapeuta', 'escuela', 'salud'])
+const cuerpoConsentimiento = z.object({
+  actor: actorConsentimiento,
+  usuarioId: z.string().uuid(),
+  alcance: z.string().trim().min(5).max(500),
+  vigenteHasta: fechaDia.optional(),
+})
 const cuerpoRecuperar = z.object({ email: z.string().trim().email().max(254) })
 const tokenEnlace = z.string().regex(/^[A-Za-z0-9_-]{40,60}$/)
 const cuerpoEnlace = z.object({ token: tokenEnlace })
@@ -128,6 +165,8 @@ const cuerpoActivar2Pasos = z.object({ enrolamiento: z.string().min(20).max(2000
 export interface OpcionesApp {
   /** Peticiones por minuto e IP a las rutas de autenticación (10 por omisión). */
   limiteAuthPorMinuto?: number
+  /** Límite general por IP y minuto. 0 lo desactiva (solo para la prueba de carga local). */
+  limiteGlobalPorMinuto?: number
   /** Agente Analista; por omisión, el simulado (sin modelo de lenguaje). */
   analista?: AgenteAnalista
   /** Agente Traductor; por omisión, el simulado. */
@@ -193,7 +232,8 @@ export function construirApp(
     hsts: config.PRODUCCION,
   })
   void app.register(cookie)
-  void app.register(rateLimit, { max: 120, timeWindow: '1 minute' })
+  const limiteGlobal = opciones.limiteGlobalPorMinuto ?? 120
+  if (limiteGlobal > 0) void app.register(rateLimit, { max: limiteGlobal, timeWindow: '1 minute' })
 
   const opcionesCookie = (maxAgeS: number) => ({
     httpOnly: true,
@@ -471,6 +511,39 @@ export function construirApp(
     })
     privado.post(`${A}/equipo/:id/estado`, async (req, reply) => {
       await admin.cambiarEstado(req.actor!, id(req), cuerpoEstado.parse(req.body).activo)
+      return reply.status(204).send()
+    })
+
+    // F08–F10 · Personas, niños y niñas, vínculos y consentimientos.
+    privado.get(`${A}/personas`, async (req) => admin.personas(req.actor!))
+    privado.post(`${A}/personas`, async (req, reply) => reply.status(201).send(await admin.crearPersona(req.actor!, cuerpoPersona.parse(req.body))))
+    privado.get(`${A}/personas/:id`, async (req) => admin.persona(req.actor!, id(req)))
+    privado.post(`${A}/personas/:id/datos`, async (req) => admin.actualizarPersona(req.actor!, id(req), cuerpoPersonaCambio.parse(req.body)))
+    privado.post(`${A}/personas/:id/estado`, async (req, reply) => {
+      await admin.cambiarEstadoPersona(req.actor!, id(req), cuerpoEstado.parse(req.body).activo)
+      return reply.status(204).send()
+    })
+
+    privado.get(`${A}/ninos`, async (req) => admin.ninos(req.actor!))
+    privado.post(`${A}/ninos`, async (req, reply) => reply.status(201).send(await admin.crearNino(req.actor!, cuerpoNino.parse(req.body))))
+    privado.get(`${A}/ninos/:id`, async (req) => admin.nino(req.actor!, id(req)))
+    privado.post(`${A}/ninos/:id/datos`, async (req) => admin.actualizarNino(req.actor!, id(req), cuerpoNinoCambio.parse(req.body)))
+    privado.post(`${A}/ninos/:id/vinculos`, async (req) => admin.vincular(req.actor!, id(req), cuerpoVinculo.parse(req.body)))
+    privado.post(`${A}/ninos/:id/vinculos/:usuarioId/quitar`, async (req) => {
+      const { usuarioId } = z.object({ usuarioId: z.string().uuid() }).parse(req.params)
+      return admin.desvincular(req.actor!, id(req), usuarioId)
+    })
+    privado.post(`${A}/ninos/:id/consentimientos`, async (req, reply) =>
+      reply.status(201).send(await admin.otorgarConsentimiento(req.actor!, id(req), cuerpoConsentimiento.parse(req.body))),
+    )
+    privado.post(`${A}/ninos/:id/consentimientos/:consentimientoId/revocar`, async (req, reply) => {
+      const { consentimientoId } = z.object({ consentimientoId: z.string().uuid() }).parse(req.params)
+      await admin.revocarConsentimiento(req.actor!, id(req), consentimientoId)
+      return reply.status(204).send()
+    })
+    privado.post(`${A}/ninos/:id/consentimientos/:consentimientoId/autorizar`, async (req, reply) => {
+      const { consentimientoId } = z.object({ consentimientoId: z.string().uuid() }).parse(req.params)
+      await admin.autorizarConsentimiento(req.actor!, id(req), consentimientoId)
       return reply.status(204).send()
     })
     privado.get(`${A}/cuenta`, async (req) => admin.cuenta(req.actor!))

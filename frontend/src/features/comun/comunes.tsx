@@ -21,7 +21,7 @@ type PerfilExterno = Extract<Rol, 'docente' | 'salud' | 'admin'>
 const BUSQUEDA: Record<PerfilExterno, { ruta: string; etiqueta: string }> = {
   docente: { ruta: '/docente', etiqueta: 'Buscar estudiante por inicial o código' },
   salud: { ruta: '/salud', etiqueta: 'Buscar paciente por código o iniciales' },
-  admin: { ruta: '/admin/equipo', etiqueta: 'Buscar en el equipo por nombre o correo' },
+  admin: { ruta: '/admin/personas', etiqueta: 'Buscar personas por nombre o correo' },
 }
 
 function Buscar({ rol }: { rol: PerfilExterno }) {

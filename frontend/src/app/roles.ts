@@ -87,7 +87,8 @@ export const ROLES: Record<Rol, RolConfig> = {
     etiqueta: 'Administración',
     nav: [
       { to: '/admin', label: 'Impacto', icon: ChartNoAxesColumn, end: true, activoEn: ['/admin/impacto', '/admin/reporte'] },
-      { to: '/admin/equipo', label: 'Equipo', icon: Users },
+      { to: '/admin/personas', label: 'Personas', icon: Users },
+      { to: '/admin/ninos', label: 'Niños', icon: UserRound },
       { to: '/admin/cuenta', label: 'Mi cuenta', icon: User },
     ],
   },

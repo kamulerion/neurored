@@ -181,6 +181,138 @@ describe('equipo (F04–F06)', () => {
   })
 })
 
+describe('personas, niños, vínculos y consentimientos (F08–F10)', () => {
+  let ninoId: string
+  let cuidadoraId: string
+
+  it('lista todas las cuentas de la fundación sin datos clínicos', async () => {
+    const r = await get('andrea', `${A}/personas`)
+    expect(r.statusCode, r.body).toBe(200)
+    const filas = r.json().filas as { id: string; rol: string; email: string; ninos: number; requiere2Pasos: boolean }[]
+    expect(filas.find((f) => f.email === 'marcela@neurored.test')).toMatchObject({ rol: 'cuidador', ninos: 1, requiere2Pasos: false })
+    expect(filas.find((f) => f.email === 'rodrigo@neurored.test')).toMatchObject({ rol: 'docente', ninos: 3, requiere2Pasos: false })
+    expect(filas.find((f) => f.email === 'soto@neurored.test')).toMatchObject({ rol: 'salud', ninos: 2 })
+    expect(filas.find((f) => f.email === 'admin@neurored.test')?.rol).toBe('admin')
+    expect(r.body).not.toMatch(/NR-\d/)
+  })
+
+  it('crea una cuenta de cuidadora con invitación y sin 2 pasos obligatorios', async () => {
+    correo.enviados.length = 0
+    const r = await post('andrea', `${A}/personas`, {
+      rol: 'cuidador',
+      nombre: '  Camila   Torres ',
+      email: 'Camila@NeuroRed.test',
+      telefono: '+56 9 1111 2222',
+    })
+    expect(r.statusCode, r.body).toBe(201)
+    cuidadoraId = r.json().id
+    expect(correo.enviados).toHaveLength(1)
+    expect(correo.enviados[0]!.para).toBe('camila@neurored.test')
+    const token = enlaceDe(correo.enviados[0]!.texto)!
+    const clave = await publico('/api/auth/clave', { token, clave: 'clave de camila 2026' })
+    expect(clave.statusCode, clave.body).toBe(200)
+    expect(clave.json()).toEqual({ configurar2Pasos: false })
+    expect((await ingresar('camila@neurored.test', 'clave de camila 2026')).token).toBeDefined()
+    expect((await get('andrea', `${A}/personas/${cuidadoraId}`)).json()).toMatchObject({
+      nombre: 'Camila Torres', rol: 'cuidador', email: 'camila@neurored.test', requiere2Pasos: false, ninos: 0,
+    })
+  })
+
+  it('exige la disciplina a terapeutas y el cargo a docentes y salud', async () => {
+    expect((await post('andrea', `${A}/personas`, { rol: 'terapeuta', nombre: 'Sin Disciplina', email: 'sin@neurored.test' })).statusCode).toBe(400)
+    expect((await post('andrea', `${A}/personas`, { rol: 'docente', nombre: 'Sin Cargo', email: 'docente@neurored.test' })).statusCode).toBe(400)
+    expect((await post('andrea', `${A}/personas`, { rol: 'salud', nombre: 'Sin Cargo', email: 'salud@neurored.test', cargo: 'Médica' })).statusCode).toBe(201)
+  })
+
+  it('crea un niño o niña, vincula cuentas y administra el consentimiento', async () => {
+    const lista = await get('andrea', `${A}/ninos`)
+    expect(lista.statusCode, lista.body).toBe(200)
+    expect(lista.json().siguienteCodigo).toMatch(/^NR-\d{4}$/)
+    expect(lista.json().filas.length).toBeGreaterThanOrEqual(6)
+    expect(lista.json().filas.find((n: { codigo: string }) => n.codigo === 'NR-0142')).toMatchObject({ inicial: 'T.', vinculos: 5 })
+
+    const r = await post('andrea', `${A}/ninos`, {
+      codigo: 'NR-0201', inicial: 'S.', edad: 7, curso: '2° básico', equipo: ['terapia_ocupacional', 'psicologia'],
+    })
+    expect(r.statusCode, r.body).toBe(201)
+    ninoId = r.json().id
+    expect((await post('andrea', `${A}/ninos`, { codigo: 'NR-0201', inicial: 'S.', edad: 7, equipo: [] })).statusCode).toBe(400)
+    const detalle = (await get('andrea', `${A}/ninos/${ninoId}`)).json()
+    expect(detalle).toMatchObject({ nino: { codigo: 'NR-0201', inicial: 'S.', edad: 7, vinculos: 0 }, vinculos: [], consentimientos: [] })
+
+    const marcelaa = s.usuarios['cuidadora-marcela']!
+    expect((await post('andrea', `${A}/ninos/${ninoId}/vinculos`, {
+      usuarioId: marcelaa, parentesco: 'Madre y representante legal', esRepresentante: true,
+    })).statusCode).toBe(200)
+    // Una terapeuta no puede quedar como representante legal.
+    expect((await post('andrea', `${A}/ninos/${ninoId}/vinculos`, {
+      usuarioId: s.usuarios['terapeuta-daniela'], esRepresentante: true,
+    })).statusCode).toBe(400)
+    expect((await post('andrea', `${A}/ninos/${ninoId}/vinculos`, {
+      usuarioId: s.usuarios['terapeuta-daniela'], esRepresentante: false,
+    })).statusCode).toBe(200)
+
+    const daniela = s.usuarios['terapeuta-daniela']!
+    const puede = () => comoUsuario(pool, daniela, (c) => c.query<{ ok: boolean }>('SELECT nr_puede_ver_nino($1) AS ok', [ninoId]).then((x) => x.rows[0]!.ok))
+    expect(await puede()).toBe(false)
+    // El actor del consentimiento debe corresponder al rol.
+    expect((await post('andrea', `${A}/ninos/${ninoId}/consentimientos`, {
+      actor: 'escuela', usuarioId: daniela, alcance: 'Ve solo las estrategias para el aula.',
+    })).statusCode).toBe(400)
+
+    const c = await post('andrea', `${A}/ninos/${ninoId}/consentimientos`, {
+      actor: 'terapeuta', usuarioId: daniela, alcance: 'Ve el plan completo, los registros de la casa y los informes.',
+    })
+    expect(c.statusCode, c.body).toBe(201)
+    const consentimientoId = c.json().id
+    expect(await puede()).toBe(true)
+    const conConsentimiento = (await get('andrea', `${A}/ninos/${ninoId}`)).json().consentimientos
+    expect(conConsentimiento).toEqual([expect.objectContaining({
+      actor: 'terapeuta', usuarioId: daniela, otorgadoEn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), revocadoEn: null,
+    })])
+
+    expect((await post('andrea', `${A}/ninos/${ninoId}/consentimientos/${consentimientoId}/revocar`)).statusCode).toBe(204)
+    expect(await puede()).toBe(false)
+    expect((await post('andrea', `${A}/ninos/${ninoId}/consentimientos/${consentimientoId}/autorizar`)).statusCode).toBe(204)
+    expect(await puede()).toBe(true)
+
+    const quitado = await post('andrea', `${A}/ninos/${ninoId}/vinculos/${daniela}/quitar`)
+    expect(quitado.statusCode, quitado.body).toBe(200)
+    expect(await puede()).toBe(false)
+    expect(quitado.json().vinculos).toEqual(expect.arrayContaining([
+      expect.objectContaining({ usuarioId: daniela, vigente: false }),
+      expect.objectContaining({ usuarioId: marcelaa, vigente: true, esRepresentante: true }),
+    ]))
+    expect(quitado.json().consentimientos[0].revocadoEn).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  })
+
+  it('actualiza la ficha, el equipo y los datos de contacto', async () => {
+    const r = await post('andrea', `${A}/ninos/${ninoId}/datos`, {
+      inicial: 'S.', edad: 8, curso: '3° básico', equipo: ['terapia_ocupacional', 'fonoaudiologia'],
+    })
+    expect(r.statusCode, r.body).toBe(200)
+    expect(r.json()).toMatchObject({ edad: 8, curso: '3° básico', equipo: ['terapia_ocupacional', 'fonoaudiologia'] })
+
+    const p = await post('andrea', `${A}/personas/${cuidadoraId}/datos`, { nombre: 'Camila Torres R.', telefono: '+56 9 3333 4444' })
+    expect(p.statusCode, p.body).toBe(200)
+    expect(p.json()).toMatchObject({ nombre: 'Camila Torres R.', telefono: '+56 9 3333 4444' })
+  })
+
+  it('desactiva una cuenta y no puede ingresar; administración no puede desactivarse a sí misma', async () => {
+    expect((await post('andrea', `${A}/personas/${cuidadoraId}/estado`, { activo: false })).statusCode).toBe(204)
+    expect((await ingresar('camila@neurored.test', 'clave de camila 2026')).r.statusCode).toBe(401)
+    expect((await post('andrea', `${A}/personas/${s.usuarios['admin-fundacion']}/estado`, { activo: false })).statusCode).toBe(400)
+    expect((await post('andrea', `${A}/personas/${cuidadoraId}/estado`, { activo: true })).statusCode).toBe(204)
+    expect((await ingresar('camila@neurored.test', 'clave de camila 2026')).token).toBeDefined()
+  })
+
+  it('solo administración gestiona personas y niños', async () => {
+    for (const url of [`${A}/personas`, `${A}/ninos`]) expect((await get('daniela', url)).statusCode).toBe(403)
+    expect((await post('daniela', `${A}/personas`, { rol: 'cuidador', nombre: 'Intrusa', email: 'intrusa2@neurored.test' })).statusCode).toBe(403)
+    expect((await post('daniela', `${A}/ninos`, { codigo: 'NR-0999', inicial: 'X.', edad: 8, equipo: [] })).statusCode).toBe(403)
+  })
+})
+
 describe('cuenta nueva del equipo (F05): invitación, contraseña y 2 pasos', () => {
   it('crea la cuenta, envía el enlace y la persona configura su contraseña y su verificación', async () => {
     correo.enviados.length = 0

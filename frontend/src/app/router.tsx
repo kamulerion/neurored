@@ -1,16 +1,15 @@
-import { createBrowserRouter, type RouteObject } from 'react-router'
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router'
 import { AppShell } from '@/components/layout/AppShell'
 import {
-  AgregarTerapeutaPage,
   CuentaAdminPage,
-  CuentaEquipoPage,
   DatosAdminPage,
-  EquipoPage,
   ImpactoGrupoPage,
   ImpactoPage,
   ReportePage,
   SeguridadAdminPage,
 } from '@/features/admin/AdminPages'
+import { AgregarPersonaPage, PersonaPage, PersonasPage } from '@/features/admin/PersonasPages'
+import { NinoAdminPage, NinosAdminPage, NuevoNinoPage } from '@/features/admin/NinosAdminPages'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { BloqueadaPage, RecuperarPage, SesionCerradaPage } from '@/features/auth/MensajesAcceso'
 import { RestablecerPage } from '@/features/auth/RestablecerPage'
@@ -199,9 +198,16 @@ export const rutas: RouteObject[] = [
               { index: true, element: <ImpactoPage /> },
               { path: 'impacto/:disciplina', element: <ImpactoGrupoPage /> },
               { path: 'reporte', element: <ReportePage /> },
-              { path: 'equipo', element: <EquipoPage /> },
-              { path: 'equipo/nueva', element: <AgregarTerapeutaPage /> },
-              { path: 'equipo/:id', element: <CuentaEquipoPage /> },
+              { path: 'personas', element: <PersonasPage /> },
+              { path: 'personas/nueva', element: <AgregarPersonaPage /> },
+              { path: 'personas/:id', element: <PersonaPage /> },
+              { path: 'ninos', element: <NinosAdminPage /> },
+              { path: 'ninos/nuevo', element: <NuevoNinoPage /> },
+              { path: 'ninos/:id', element: <NinoAdminPage /> },
+              // Enlaces antiguos del panel de equipo.
+              { path: 'equipo', element: <Navigate to="/admin/personas" replace /> },
+              { path: 'equipo/nueva', element: <Navigate to="/admin/personas/nueva" replace /> },
+              { path: 'equipo/:id', element: <Navigate to="/admin/personas" replace /> },
               { path: 'cuenta', element: <CuentaAdminPage /> },
               { path: 'cuenta/seguridad', element: <SeguridadAdminPage /> },
               { path: 'cuenta/datos', element: <DatosAdminPage /> },

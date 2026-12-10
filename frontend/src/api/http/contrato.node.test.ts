@@ -169,6 +169,8 @@ describe.skipIf(!API)('contrato con la API real', () => {
     ['admin', 'impacto de T.O.', () => comparar(ADMIN, () => admin.impactoDisciplina('terapia_ocupacional'), () => mockAdmin.impactoDisciplina('terapia_ocupacional'))],
     ['admin', 'reporte', () => comparar(ADMIN, admin.reporte, mockAdmin.reporte)],
     ['admin', 'equipo', () => comparar(ADMIN, admin.equipo, mockAdmin.equipo)],
+    ['admin', 'personas', () => comparar(ADMIN, admin.personas, mockAdmin.personas)],
+    ['admin', 'niños', () => comparar(ADMIN, admin.ninos, mockAdmin.ninos)],
     ['admin', 'cuenta', () => comparar(ADMIN, admin.cuenta, mockAdmin.cuenta)],
   ]
 
@@ -229,6 +231,13 @@ describe.skipIf(!API)('contrato con la API real', () => {
     const ids = await comparar(ADMIN, admin.equipo, mockAdmin.equipo)
     const d = (await comparar(ADMIN, () => admin.cuentaEquipo(daniela(ids.real)), () => mockAdmin.cuentaEquipo(daniela(ids.ficticio))))
       .diferencias
+    expect(d.join(SALTO)).toBe('')
+  })
+
+  it('admin · ficha administrativa, vínculos y consentimientos de T.', async () => {
+    const deCodigo = (f: { filas: { id: string; codigo: string }[] }) => f.filas.find((x) => x.codigo === 'NR-0142')!.id
+    const ids = await comparar(ADMIN, admin.ninos, mockAdmin.ninos)
+    const d = (await comparar(ADMIN, () => admin.nino(deCodigo(ids.real)), () => mockAdmin.nino(deCodigo(ids.ficticio)))).diferencias
     expect(d.join(SALTO)).toBe('')
   })
 

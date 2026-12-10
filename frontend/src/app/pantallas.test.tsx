@@ -64,6 +64,39 @@ describe('pantallas principales por perfil (datos ficticios)', () => {
   })
 })
 
+describe('administración de personas, niños y niñas (F08–F10)', () => {
+  beforeEach(() => reiniciarDatos())
+
+  it('lista todas las cuentas y crea una persona con invitación', async () => {
+    const user = userEvent.setup()
+    const { container, router } = montar('/admin/personas', 'u-admin-fundacion')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Personas' }, { timeout: 3000 })).toBeInTheDocument()
+    expect((await screen.findAllByRole('link', { name: /Marcela P\./ })).length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('link', { name: /Andrea R\./ }).length).toBeGreaterThan(0)
+    expect(await violaciones(container)).toEqual([])
+
+    await user.click(screen.getByRole('link', { name: 'Agregar persona' }))
+    expect(router.state.location.pathname).toBe('/admin/personas/nueva')
+    await user.type(screen.getByLabelText('Nombre'), 'Camila Torres')
+    await user.type(screen.getByLabelText('Correo'), 'camila@neurored.test')
+    await user.click(screen.getByRole('button', { name: 'Crear cuenta' }))
+
+    expect(await screen.findByText(/Cuenta creada/, {}, { timeout: 3000 })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/admin/personas')
+  })
+
+  it('abre la ficha de un niño, vincula a una persona y registra el consentimiento', async () => {
+    const { router } = montar('/admin/ninos', 'u-admin-fundacion')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Niños' }, { timeout: 3000 })).toBeInTheDocument()
+    fireEvent.click((await screen.findAllByRole('link', { name: /NR-0142/ }))[0]!)
+    expect(router.state.location.pathname).toBe('/admin/ninos/n1')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Ficha de T.' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Personas vinculadas' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Consentimientos' })).toBeInTheDocument()
+    expect(screen.getAllByText(/Daniela M\./).length).toBeGreaterThan(0)
+  })
+})
+
 describe('encuesta breve de la familia', () => {
   beforeEach(() => {
     reiniciarDatos()

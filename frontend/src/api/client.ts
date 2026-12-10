@@ -91,7 +91,27 @@ export type {
   ResultadoIndicacion,
 } from './mock/salud'
 export { MAX_INDICACION, TIPOS_INDICACION } from './mock/salud'
-export type { DatosTerapeuta, DetalleCuenta, FilaDisciplina, FilaEquipo, Impacto, ImpactoGrupo, Kpis, PeriodoImpacto } from './mock/admin'
+export type {
+  DatosConsentimiento,
+  DatosNino,
+  DatosNinoCambio,
+  DatosPersona,
+  DatosPersonaCambio,
+  DatosTerapeuta,
+  DatosVinculo,
+  DetalleCuenta,
+  DetalleNinoAdmin,
+  FilaConsentimientoAdmin,
+  FilaDisciplina,
+  FilaEquipo,
+  FilaNinoAdmin,
+  FilaPersona,
+  FilaVinculoAdmin,
+  Impacto,
+  ImpactoGrupo,
+  Kpis,
+  PeriodoImpacto,
+} from './mock/admin'
 export { META_TAREAS_PCT, MINIMO_GRUPO } from './mock/admin'
 
 export { ApiError } from './errors'

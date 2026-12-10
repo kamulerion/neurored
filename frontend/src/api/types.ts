@@ -61,6 +61,8 @@ export interface Vinculo {
   vigente: boolean
   /** Para la familia: "Madre y representante legal". */
   parentesco?: string
+  /** Solo una persona cuidadora puede ser representante legal. */
+  esRepresentante?: boolean
 }
 
 export type ActorConsentimiento = 'terapeuta' | 'escuela' | 'salud'

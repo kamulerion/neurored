@@ -142,9 +142,100 @@ describe('servicios de docente, salud y administración (datos ficticios)', () =
       await expect(esperar(terapeuta.pendientes())).rejects.toMatchObject({ codigo: 'sin_permiso' })
     })
 
+    it('crea cuentas de cualquier rol y exige los datos de cada uno', async () => {
+      await expect(esperar(admin.crearPersona({ rol: 'terapeuta', nombre: 'Sin Disciplina', email: 'sin@neurored.test' }))).rejects.toThrow()
+      await expect(esperar(admin.crearPersona({ rol: 'docente', nombre: 'Sin Cargo', email: 'docente@neurored.test' }))).rejects.toThrow()
+      await expect(esperar(admin.crearPersona({ rol: 'cuidador', nombre: 'Otra', email: 'MARCELA@neurored.test' }))).rejects.toThrow('correo_en_uso')
+
+      const { id } = await esperar(
+        admin.crearPersona({ rol: 'cuidador', nombre: '  Camila   Torres ', email: 'Camila@NeuroRed.test', telefono: '+56 9 1111 2222' }),
+      )
+      expect(await esperar(admin.persona(id))).toMatchObject({
+        nombre: 'Camila Torres', rol: 'cuidador', email: 'camila@neurored.test', requiere2Pasos: false, dosPasos: 'pendiente', activo: true, ninos: 0,
+      })
+
+      const lista = await esperar(admin.personas())
+      expect(lista.filas.map((f) => f.rol)).toEqual(expect.arrayContaining(['cuidador', 'terapeuta', 'docente', 'salud', 'admin']))
+      expect(lista.filas.find((f) => f.email === 'marcela@neurored.test')).toMatchObject({ ninos: 1, requiere2Pasos: false })
+      expect(lista.filas.find((f) => f.email === 'rodrigo@neurored.test')).toMatchObject({ rol: 'docente', ninos: 3 })
+      expect(lista.filas.find((f) => f.email === 'admin@neurored.test')?.rol).toBe('admin')
+
+      const salud = await esperar(admin.crearPersona({ rol: 'salud', nombre: 'Nueva Médica', email: 'medica@neurored.test', cargo: 'Pediatra' }))
+      expect(await esperar(admin.persona(salud.id))).toMatchObject({ requiere2Pasos: true, cargo: 'Pediatra' })
+
+      await expect(esperar(admin.cambiarEstadoPersona('u-admin-fundacion', false))).rejects.toThrow('cuenta_propia')
+      await esperar(admin.cambiarEstadoPersona(id, false))
+      expect(await esperar(admin.persona(id))).toMatchObject({ activo: false })
+    })
+
+    it('crea una ficha, vincula personas y administra el consentimiento', async () => {
+      const { siguienteCodigo, filas } = await esperar(admin.ninos())
+      expect(siguienteCodigo).toBe('NR-0159')
+      expect(filas).toHaveLength(6)
+      expect(filas.find((n) => n.codigo === 'NR-0142')).toMatchObject({ inicial: 'T.', vinculos: 5, cuidadores: 1, terapeutas: 2, docentes: 1, salud: 1 })
+      // Administración solo recibe datos de ficha, nunca clínicos.
+      expect(JSON.stringify(filas)).not.toMatch(/somnolencia|tratamiento|diagnóstico/i)
+
+      await expect(esperar(admin.crearNino({ codigo: 'NR-0142', inicial: 'X.', edad: 7, equipo: [] }))).rejects.toThrow('codigo_en_uso')
+      const { id } = await esperar(admin.crearNino({ codigo: 'NR-0201', inicial: 'S.', edad: 7, curso: '2° básico', equipo: ['psicologia'] }))
+      expect(await esperar(admin.nino(id))).toMatchObject({
+        nino: { codigo: 'NR-0201', inicial: 'S.', edad: 7, curso: '2° básico', vinculos: 0 },
+        vinculos: [],
+        consentimientos: [],
+      })
+
+      // Una terapeuta no puede ser representante legal; una cuenta de administración no se vincula.
+      await expect(esperar(admin.vincular(id, { usuarioId: 'u-terapeuta-daniela', esRepresentante: true }))).rejects.toThrow('representante_invalido')
+      await expect(
+        esperar(admin.vincular(id, { usuarioId: 'u-admin-fundacion', esRepresentante: false })),
+      ).rejects.toThrow('datos_invalidos')
+
+      await esperar(admin.vincular(id, { usuarioId: 'u-cuidadora-marcela', parentesco: 'Madre y representante legal', esRepresentante: true }))
+      await esperar(admin.vincular(id, { usuarioId: 'u-terapeuta-daniela', esRepresentante: false }))
+      expect((await esperar(admin.nino(id))).vinculos).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ usuarioId: 'u-cuidadora-marcela', esRepresentante: true, vigente: true }),
+          expect.objectContaining({ usuarioId: 'u-terapeuta-daniela', vigente: true }),
+        ]),
+      )
+
+      // El actor del consentimiento debe corresponder al rol.
+      await expect(
+        esperar(admin.otorgarConsentimiento(id, { actor: 'escuela', usuarioId: 'u-terapeuta-daniela', alcance: 'Ve las estrategias del aula.' })),
+      ).rejects.toThrow('rol_incompatible')
+      const { id: consentimientoId } = await esperar(
+        admin.otorgarConsentimiento(id, {
+          actor: 'terapeuta', usuarioId: 'u-terapeuta-daniela', alcance: 'Ve el plan completo, los registros de la casa y los informes.',
+        }),
+      )
+      expect((await esperar(admin.nino(id))).consentimientos).toEqual([
+        expect.objectContaining({ id: consentimientoId, actor: 'terapeuta', usuarioId: 'u-terapeuta-daniela', revocadoEn: null }),
+      ])
+      await esperar(admin.revocarConsentimiento(id, consentimientoId))
+      expect((await esperar(admin.nino(id))).consentimientos[0]!.revocadoEn).toBe(hoyISO())
+      await esperar(admin.autorizarConsentimiento(id, consentimientoId))
+      expect((await esperar(admin.nino(id))).consentimientos[0]!.revocadoEn).toBeNull()
+
+      const quitado = await esperar(admin.desvincular(id, 'u-terapeuta-daniela'))
+      expect(quitado.vinculos).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ usuarioId: 'u-terapeuta-daniela', vigente: false }),
+          expect.objectContaining({ usuarioId: 'u-cuidadora-marcela', vigente: true, esRepresentante: true }),
+        ]),
+      )
+      expect(quitado.consentimientos[0]!.revocadoEn).toBe(hoyISO())
+
+      const actualizado = await esperar(
+        admin.actualizarNino(id, { inicial: 'S.', edad: 8, curso: '3° básico', equipo: ['psicologia', 'fonoaudiologia'] }),
+      )
+      expect(actualizado).toMatchObject({ edad: 8, curso: '3° básico', equipo: ['psicologia', 'fonoaudiologia'] })
+    })
+
     it('cada perfil solo usa sus propios servicios', async () => {
       entrarComo('u-docente-rodrigo')
       await expect(esperar(admin.impacto())).rejects.toMatchObject({ codigo: 'sin_permiso' })
+      await expect(esperar(admin.personas())).rejects.toMatchObject({ codigo: 'sin_permiso' })
+      await expect(esperar(admin.ninos())).rejects.toMatchObject({ codigo: 'sin_permiso' })
       await expect(esperar(salud.pacientes())).rejects.toMatchObject({ codigo: 'sin_permiso' })
       entrarComo('u-salud-soto')
       await expect(esperar(docente.estudiantes())).rejects.toMatchObject({ codigo: 'sin_permiso' })
