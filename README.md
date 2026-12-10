@@ -54,6 +54,13 @@ Clave para todas: `neurored-demo-2026`.
 
 Segundo paso: secreto TOTP `JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP` o el código de respaldo `NR-RESPALDO-01` (**un solo uso por cuenta**).
 
+Para usar Claude real en lugar del proveedor simulado:
+
+```bash
+./dev.sh anthropic      # pide la API key, la guarda en agentes/.env y prueba la conexión
+./dev.sh anthropic off  # vuelve a simulado
+```
+
 ## Comandos
 
 ```bash

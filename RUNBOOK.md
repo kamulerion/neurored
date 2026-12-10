@@ -14,6 +14,16 @@ Operación local, diagnóstico y guion de demostración. Solo datos ficticios.
 
 El arranque aplica migraciones pendientes y siembra la base **solo si no tiene cuentas**. Los registros y PID quedan en `.logs/` (no se versiona).
 
+### Conectar Anthropic (opcional)
+
+```bash
+./dev.sh anthropic      # pide la API key sin mostrarla, la guarda en agentes/.env,
+                        # reinicia agentes y hace una llamada real de prueba
+./dev.sh anthropic off  # vuelve al proveedor simulado (la key queda guardada)
+```
+
+La app sigue siendo local, pero la inferencia viaja a `api.anthropic.com`. Si el modelo por omisión (`claude-opus-5-5`) no existe en tu cuenta, define `AGENTES_MODELO` en `agentes/.env` y repite el comando. El comando desactiva la beta de respaldo por compatibilidad; si tu cuenta la soporta, pon `AGENTES_RESPALDO=true`. Si la prueba falla, el script vuelve solo a simulado y deja el detalle en `.logs/anthropic-prueba.log`.
+
 ### Primera vez en una máquina
 
 1. Node.js 22+, Python 3.13+ y PostgreSQL 17 (pgvector opcional).

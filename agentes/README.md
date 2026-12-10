@@ -22,7 +22,7 @@ cp .env.example .env                                     # define AGENTES_CLAVE
 
 En `backend/.env`, `AGENTES_URL=http://127.0.0.1:8001` y la misma `AGENTES_CLAVE`. Sin `AGENTES_URL`, el backend usa sus agentes simulados.
 
-**Proveedores.** `AGENTES_PROVEEDOR=simulado` (por omisión) responde sin modelo de lenguaje, igual que la demo del frontend: es el que usan las pruebas y las Sprint Reviews. `anthropic` usa Claude (`claude-opus-5-5` por omisión) con credenciales del entorno: `ant auth login`, o `ANTHROPIC_API_KEY`. Solo con datos ficticios.
+**Proveedores.** `AGENTES_PROVEEDOR=simulado` (por omisión) responde sin modelo de lenguaje, igual que la demo del frontend: es el que usan las pruebas y las Sprint Reviews. `anthropic` usa Claude (`claude-opus-5-5` por omisión) con credenciales del entorno: `ant auth login`, o `ANTHROPIC_API_KEY`. Solo con datos ficticios. Desde la raíz del proyecto, `./dev.sh anthropic` pide la key sin mostrarla, la guarda en `agentes/.env`, reinicia el servicio y hace una llamada real de prueba; `./dev.sh anthropic off` vuelve al simulador.
 
 ## Pruebas
 

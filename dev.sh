@@ -6,6 +6,7 @@
 #   ./dev.sh restart   stop + start
 #   ./dev.sh status    muestra el estado de los cuatro servicios
 #   ./dev.sh logs [servicio]   sigue los registros (agentes | backend | frontend)
+#   ./dev.sh anthropic [off]   conecta Anthropic (pide la API key) o vuelve al simulador
 #
 # Solo para desarrollo, con datos ficticios. En Windows se recomienda WSL o seguir el README.
 set -euo pipefail
@@ -167,7 +168,9 @@ iniciar_todo() {
 }
 
 detener_servicio() { # nombre
-  local nombre="$1" archivo="$REGISTRO/$nombre.pid" pid
+  local nombre="$1"
+  local archivo="$REGISTRO/$nombre.pid"
+  local pid
   if [[ ! -f "$archivo" ]]; then
     return 0
   fi
@@ -235,6 +238,103 @@ ver_logs() {
   fi
 }
 
+actualizar_env_anthropic() { # clave | off
+  local modo="$1"
+  CLAVE_ANTHROPIC="${2:-}" MODO_ANTHROPIC="$modo" python3 - <<'PY'
+import os
+from pathlib import Path
+
+ruta = Path('agentes/.env')
+lineas = ruta.read_text().splitlines()
+modo = os.environ['MODO_ANTHROPIC']
+clave = os.environ.get('CLAVE_ANTHROPIC', '')
+salida = []
+visto_proveedor = visto_clave = visto_respaldo = False
+for linea in lineas:
+    if linea.startswith('AGENTES_PROVEEDOR='):
+        salida.append('AGENTES_PROVEEDOR=' + ('anthropic' if modo == 'on' else 'simulado'))
+        visto_proveedor = True
+    elif linea.startswith('ANTHROPIC_API_KEY='):
+        if modo == 'on':
+            salida.append('ANTHROPIC_API_KEY=' + clave)
+        else:
+            salida.append(linea)
+        visto_clave = True
+    elif linea.startswith('AGENTES_RESPALDO='):
+        salida.append('AGENTES_RESPALDO=false')
+        visto_respaldo = True
+    else:
+        salida.append(linea)
+if not visto_proveedor:
+    salida.append('AGENTES_PROVEEDOR=' + ('anthropic' if modo == 'on' else 'simulado'))
+if modo == 'on' and not visto_clave:
+    salida.append('ANTHROPIC_API_KEY=' + clave)
+if not visto_respaldo:
+    salida.append('AGENTES_RESPALDO=false')
+ruta.write_text('\n'.join(salida) + '\n')
+PY
+  chmod 600 "$RAIZ/agentes/.env"
+}
+
+configurar_anthropic() {
+  necesita python3
+  if [[ ! -f "$RAIZ/agentes/.env" ]]; then
+    rojo "Falta agentes/.env. Créalo con: cp agentes/.env.example agentes/.env"
+    exit 1
+  fi
+  local clave="${ANTHROPIC_API_KEY:-}"
+  if [[ -z "$clave" ]]; then
+    read -rsp "Anthropic API key (no se mostrará): " clave
+    echo
+  fi
+  if [[ -z "$clave" ]]; then
+    rojo "No se ingresó una API key."
+    exit 1
+  fi
+  if [[ "$clave" == *$'\n'* ]]; then
+    rojo "La API key no puede contener saltos de línea."
+    exit 1
+  fi
+
+  info "→ Guardando la key en agentes/.env (archivo ignorado por Git)…"
+  actualizar_env_anthropic on "$clave"
+  verde "✓ Provider anthropic, respaldo beta desactivado por compatibilidad."
+  info "  Si tu cuenta soporta la beta de respaldo, cambia AGENTES_RESPALDO=true en agentes/.env."
+
+  info "→ Reiniciando solo el servicio de agentes…"
+  detener_servicio agentes
+  iniciar_servicio agentes "$RAIZ/agentes" \
+    "exec .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8001 --log-level warning" \
+    "http://127.0.0.1:8001/salud"
+
+  info "→ Probando la key con una llamada real a Anthropic…"
+  if (cd "$RAIZ/agentes" && .venv/bin/python scripts/probar_proveedor.py 2>&1 | tee "$REGISTRO/anthropic-prueba.log"); then
+    verde "✓ Anthropic respondió correctamente. Los agentes usarán el modelo real."
+    echo "  Modelo: $(grep -E '^AGENTES_MODELO=' "$RAIZ/agentes/.env" | cut -d= -f2- || echo 'por omisión')"
+    echo "  Log de la prueba: .logs/anthropic-prueba.log"
+  else
+    rojo "✗ La llamada real falló. Vuelvo a simulado para no dejar la app sin agentes."
+    rojo "  Revisa .logs/anthropic-prueba.log."
+    rojo "  Si el error es 404, define AGENTES_MODELO en agentes/.env con un modelo de tu cuenta."
+    actualizar_env_anthropic off
+    detener_servicio agentes
+    iniciar_servicio agentes "$RAIZ/agentes" \
+      "exec .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8001 --log-level warning" \
+      "http://127.0.0.1:8001/salud" >/dev/null || true
+    exit 1
+  fi
+}
+
+desactivar_anthropic() {
+  info "→ Volviendo al proveedor simulado…"
+  actualizar_env_anthropic off
+  detener_servicio agentes
+  iniciar_servicio agentes "$RAIZ/agentes" \
+    "exec .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8001 --log-level warning" \
+    "http://127.0.0.1:8001/salud"
+  verde "✓ Agentes en modo simulado (la key queda guardada para volver a activar)."
+}
+
 case "$ACCION" in
   start) iniciar_todo ;;
   stop) detener_todo ;;
@@ -244,11 +344,22 @@ case "$ACCION" in
     ;;
   status) estado ;;
   logs) shift || true; ver_logs "${1:-}" ;;
+  anthropic)
+    shift || true
+    case "${1:-on}" in
+      off) desactivar_anthropic ;;
+      on | '') configurar_anthropic ;;
+      *)
+        rojo "Uso: ./dev.sh anthropic [off]"
+        exit 1
+        ;;
+    esac
+    ;;
   -h | --help | help)
-    sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
     ;;
   *)
-    rojo "Acción desconocida: $ACCION (usa start, stop, restart, status o logs)"
+    rojo "Acción desconocida: $ACCION (usa start, stop, restart, status, logs o anthropic)"
     exit 1
     ;;
 esac
