@@ -10,7 +10,9 @@ import { fileURLToPath } from 'node:url'
  */
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DATOS = path.join(RAIZ, '.pgdata')
-const BIN = process.env.PG_BIN ?? 'C:/Program Files/PostgreSQL/17/bin'
+const BIN =
+  process.env.PG_BIN ??
+  (process.platform === 'win32' ? 'C:/Program Files/PostgreSQL/17/bin' : '/usr/lib/postgresql/17/bin')
 const PG_CTL = path.join(BIN, process.platform === 'win32' ? 'pg_ctl.exe' : 'pg_ctl')
 
 const accion = process.argv[2] ?? 'status'

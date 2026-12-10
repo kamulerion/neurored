@@ -1,0 +1,7 @@
+# Registros y PID del arranque local (dev.sh)
+.logs/
+
+# Artefactos de pruebas y cobertura
+coverage/
+test-results/
+playwright-report/
