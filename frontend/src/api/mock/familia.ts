@@ -28,6 +28,8 @@ import { escribir, latencia, leer } from './store'
 export const LIMITE_TAREAS_SEMANA = 3
 export const MAX_OBSERVACION = 280
 export const MAX_DUDA = 500
+/** La encuesta breve se pide una vez cada 30 días. */
+export const DIAS_ENCUESTA = 30
 
 // ---------- utilidades internas ----------
 
@@ -95,6 +97,11 @@ function informesAprobados(ninoId: string): Traduccion[] {
     .sort((a, b) => (b.aprobadaEn ?? '').localeCompare(a.aprobadaEn ?? ''))
 }
 
+function encuestaReciente(autorId: string, ninoId: string): boolean {
+  const hoy = hoyISO()
+  return leer().encuestas.some((e) => e.autorId === autorId && e.ninoId === ninoId && diasEntre(e.respondidaEn.slice(0, 10), hoy) < DIAS_ENCUESTA)
+}
+
 // ---------- Inicio (B01–B03) ----------
 
 export interface ResumenInicio {
@@ -106,16 +113,19 @@ export interface ResumenInicio {
   terminosInforme: TerminoGlosario[]
   capsula: Capsula | null
   proximaSesion: ReturnType<typeof proximaSesion>
+  /** No respondió la encuesta breve en los últimos 30 días (y ya hay algo que hacer en casa). */
+  encuestaPendiente: boolean
   /** Sin tareas ni informes aprobados todavía (B02). */
   vacio: boolean
 }
 
 export async function inicio(): Promise<ResumenInicio> {
-  const { nino } = contexto()
+  const { usuario, nino } = contexto()
   const db = leer()
   const hoy = hoyISO()
   const informe = informesAprobados(nino.id)[0] ?? null
   const hayTareas = db.tareas.some((t) => t.ninoId === nino.id)
+  const vacio = !hayTareas && !informe
   return latencia({
     nino,
     tareaHoy: tareasDeHoy(nino.id, hoy)[0] ?? null,
@@ -124,7 +134,8 @@ export async function inicio(): Promise<ResumenInicio> {
     terminosInforme: informe ? terminos(informe.terminosGlosario) : [],
     capsula: db.capsulas.find((c) => c.recomendada) ?? null,
     proximaSesion: proximaSesion(nino.id),
-    vacio: !hayTareas && !informe,
+    encuestaPendiente: !vacio && !encuestaReciente(usuario.id, nino.id),
+    vacio,
   })
 }
 
@@ -388,6 +399,21 @@ export async function enviarDuda(datos: { tema: TemaDuda; texto: string }): Prom
     })
   })
   await latencia(null, 500)
+}
+
+/** Encuesta breve: comprensión del proceso y carga del cuidado, de 1 a 5. Una vez cada 30 días. */
+export async function responderEncuesta(datos: { comprension: number; carga: number }): Promise<{ respondidaEn: string }> {
+  const { usuario, nino } = contexto()
+  exigirConexion()
+  for (const v of [datos.comprension, datos.carga]) {
+    if (!Number.isInteger(v) || v < 1 || v > 5) throw new ApiError('desconocido', 'datos_invalidos', { codigo: 'datos_invalidos' })
+  }
+  if (encuestaReciente(usuario.id, nino.id)) throw new ApiError('desconocido', 'ya_decidida', { codigo: 'ya_decidida' })
+  const respondidaEn = ahoraISO()
+  escribir((db) => {
+    db.encuestas.push({ autorId: usuario.id, ninoId: nino.id, comprension: datos.comprension, carga: datos.carga, respondidaEn })
+  })
+  return latencia({ respondidaEn })
 }
 
 // ---------- Mi cuenta (B19–B23) ----------

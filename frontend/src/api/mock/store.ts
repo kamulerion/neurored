@@ -57,6 +57,8 @@ function semilla() {
     perfilesLectura: { 'u-cuidadora-marcela': structuredClone(perfilLecturaInicial) } as Record<string, PerfilLectura>,
     alertas: ter.alertas as Alerta[],
     dudas: [] as Duda[],
+    /** Encuesta breve de comprensión y carga (1 a 5) de cada persona cuidadora. */
+    encuestas: [] as { autorId: string; ninoId: string; comprension: number; carga: number; respondidaEn: string }[],
     /** Intentos fallidos de inicio de sesión por email (RNF02: bloqueo tras 5). */
     intentosFallidos: {} as Record<string, number>,
     bloqueadoHasta: {} as Record<string, string>,

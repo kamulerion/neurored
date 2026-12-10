@@ -13,7 +13,7 @@ import { TextArea } from '@/components/ui/TextField'
 import { useUsuario } from '@/features/auth/useAuth'
 import { cx } from '@/lib/cx'
 import { fmtCorto, fmtDiaLargo, hoyISO } from '@/lib/fechas'
-import { EncabezadoFamilia, ErrorCarga, TerminoBoton } from './comunes'
+import { EncabezadoFamilia, ErrorCarga, TerminoBoton, COLUMNA_ANGOSTA } from './comunes'
 import { useRegistrarTarea, useTarea } from './consultas'
 import { registroTareaSchema } from './esquemas'
 import { guardarPendiente } from './pendientes'
@@ -267,7 +267,7 @@ function Registro({
 function RegistroGuardadoVista({ datos, tarea }: { datos: RegistroGuardado; tarea: DetalleTarea }) {
   const usuario = useUsuario()
   return (
-    <div className="md:max-w-[560px]">
+    <div className={COLUMNA_ANGOSTA}>
       <EncabezadoFamilia back="/familia/tareas" eyebrow="Tarea de hoy" title="Registro guardado" />
       <div className="flex flex-col items-center pt-6 text-center">
         <IconoCirculo tone="success">

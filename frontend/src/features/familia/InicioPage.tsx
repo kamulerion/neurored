@@ -1,6 +1,7 @@
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { Inbox } from 'lucide-react'
-import { ButtonLink } from '@/components/ui/Button'
+import { Button, ButtonLink } from '@/components/ui/Button'
 import { Card, Eyebrow } from '@/components/ui/Card'
 import { Chip } from '@/components/ui/Chip'
 import { IconoCirculo } from '@/components/ui/misc'
@@ -11,6 +12,7 @@ import { useUsuario } from '@/features/auth/useAuth'
 import { fmtCorto, fmtSesion } from '@/lib/fechas'
 import { EncabezadoFamilia, ErrorCarga, TerminoBoton } from './comunes'
 import { useInicio } from './consultas'
+import { encuestaPospuesta, posponerEncuesta } from './encuestaPospuesta'
 import { familiaDe, mayuscula } from './textos'
 
 /** B01 — Inicio de la persona cuidadora; B02 — sin tareas ni informes; B03 — cargando. Figma 4:3092 / 10:16202. */
@@ -45,6 +47,7 @@ export function InicioPage() {
                 </p>
               </Card>
             )}
+            {data.encuestaPendiente && <TarjetaEncuesta />}
             {data.capsula && (
               <Link
                 to={`/familia/aprender/${data.capsula.id}`}
@@ -136,6 +139,34 @@ function TarjetaInforme({ informe, terminos }: { informe: NonNullable<Resumen['i
       <ButtonLink to={`/familia/informes/${informe.id}`} variant="secondary" className="mt-3 w-full md:min-h-10 md:w-auto md:text-[14px]">
         Leer informe completo
       </ButtonLink>
+    </Card>
+  )
+}
+
+/** Invitación a la encuesta breve del mes; "Ahora no" la esconde 7 días en este dispositivo. */
+function TarjetaEncuesta() {
+  const [oculta, setOculta] = useState(encuestaPospuesta)
+  if (oculta) return null
+  return (
+    <Card className="order-3">
+      <Eyebrow>Dos preguntas · 1 min</Eyebrow>
+      <h2 className="mt-0.5 text-[16px] font-bold">¿Cómo va el proceso?</h2>
+      <p className="mt-0.5 text-[14px] text-muted">Su opinión ayuda a la fundación a mejorar el acompañamiento.</p>
+      <div className="mt-3 flex gap-2">
+        <ButtonLink to="/familia/encuesta" variant="secondary" className="min-h-10 flex-1 text-[14px]">
+          Responder
+        </ButtonLink>
+        <Button
+          variant="ghost"
+          className="min-h-10 text-[14px]"
+          onClick={() => {
+            posponerEncuesta()
+            setOculta(true)
+          }}
+        >
+          Ahora no
+        </Button>
+      </div>
     </Card>
   )
 }

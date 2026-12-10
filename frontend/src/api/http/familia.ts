@@ -25,6 +25,7 @@ export const familia: Servicios<typeof M> = {
   opinarCapsula: (id: string, opinion: OpinionCapsula) => post(`${F}/capsulas/${seg(id)}/opinion`, { opinion }),
   pedirAyudaUrgente: () => post<R<'pedirAyudaUrgente'>>(`${F}/ayuda/urgente`),
   enviarDuda: (datos: { tema: TemaDuda; texto: string }) => post(`${F}/dudas`, datos),
+  responderEncuesta: (datos: { comprension: number; carga: number }) => post<R<'responderEncuesta'>>(`${F}/encuesta`, datos),
   cuenta: () => get<R<'cuenta'>>(`${F}/cuenta`),
   guardarPerfilLectura: (perfil: PerfilLectura) => post(`${F}/perfil-lectura`, perfil),
   permisos: () => get<R<'permisos'>>(`${F}/permisos`),

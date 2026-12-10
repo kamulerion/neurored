@@ -100,6 +100,8 @@ const cuerpoRegistroTarea = z.object({
 })
 const cuerpoOpinion = z.object({ opinion: z.enum(OPINIONES) })
 const cuerpoDuda = z.object({ tema: z.enum(TEMAS_DUDA), texto: z.string().trim().min(1).max(MAX_DUDA) })
+const puntaje = z.number().int().min(1).max(5)
+const cuerpoEncuesta = z.object({ comprension: puntaje, carga: puntaje })
 const cuerpoPerfilLectura = z.object({
   nivel: z.enum(NIVELES),
   conEjemplos: z.boolean(),
@@ -321,6 +323,9 @@ export function construirApp(
       await familia.enviarDuda(req.actor!, cuerpoDuda.parse(req.body))
       return reply.status(204).send()
     })
+    privado.post(`${F}/encuesta`, async (req, reply) =>
+      reply.status(201).send(await familia.responderEncuesta(req.actor!, cuerpoEncuesta.parse(req.body))),
+    )
     privado.get(`${F}/cuenta`, async (req) => familia.cuenta(req.actor!))
     privado.post(`${F}/perfil-lectura`, async (req, reply) => {
       await familia.guardarPerfilLectura(req.actor!, cuerpoPerfilLectura.parse(req.body))

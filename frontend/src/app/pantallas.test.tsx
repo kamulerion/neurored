@@ -1,5 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { reiniciarDatos } from '@/api/mock/store'
 import axe from 'axe-core'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { INACTIVIDAD_MS } from '@/features/auth/AuthProvider'
@@ -59,6 +61,44 @@ describe('pantallas principales por perfil (datos ficticios)', () => {
     const { router } = montar('/admin', 'u-docente-rodrigo')
     await screen.findAllByRole('heading', { level: 1 })
     expect(router.state.location.pathname).toBe('/sin-permiso')
+  })
+})
+
+describe('encuesta breve de la familia', () => {
+  beforeEach(() => {
+    reiniciarDatos()
+    localStorage.removeItem('neurored:encuesta-pospuesta')
+  })
+
+  it('se responde desde el inicio, exige las dos preguntas y deja de aparecer', async () => {
+    const user = userEvent.setup()
+    const { container, router } = montar('/familia', 'u-cuidadora-marcela')
+    const tarjeta = (await screen.findByRole('heading', { name: '¿Cómo va el proceso?' }, { timeout: 3000 })).closest('div')!
+    await user.click(within(tarjeta).getByRole('link', { name: 'Responder' }))
+    expect(router.state.location.pathname).toBe('/familia/encuesta')
+    await screen.findByRole('heading', { level: 1, name: '¿Cómo va el proceso?' })
+    expect(await violaciones(container)).toEqual([])
+
+    await user.click(screen.getByRole('radio', { name: '5, muy bien' }))
+    await user.click(screen.getByRole('button', { name: 'Enviar respuestas' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Elija una opción en cada pregunta.')
+
+    await user.click(within(screen.getByRole('group', { name: /le cuesta/ })).getByRole('radio', { name: '2' }))
+    await user.click(screen.getByRole('button', { name: 'Enviar respuestas' }))
+    expect(await screen.findByText('Gracias por responder')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('link', { name: 'Volver al inicio' }))
+    await screen.findByRole('heading', { level: 1, name: /^Hola, / })
+    expect(screen.queryByRole('heading', { name: '¿Cómo va el proceso?' })).toBeNull()
+  })
+
+  it('"Ahora no" la esconde en este dispositivo', async () => {
+    const user = userEvent.setup()
+    montar('/familia', 'u-cuidadora-marcela')
+    await screen.findByRole('heading', { name: '¿Cómo va el proceso?' }, { timeout: 3000 })
+    await user.click(screen.getByRole('button', { name: 'Ahora no' }))
+    expect(screen.queryByRole('heading', { name: '¿Cómo va el proceso?' })).toBeNull()
+    expect(localStorage.getItem('neurored:encuesta-pospuesta')).not.toBeNull()
   })
 })
 

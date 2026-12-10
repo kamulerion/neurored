@@ -26,6 +26,8 @@ export const MINUTOS_SEMANA = [5, 15, 30] as const
 const VENTANA_URGENCIA_MIN = 10
 /** La familia puede registrar el resultado de hoy o de los 6 días anteriores (la "semana"). */
 const DIAS_ATRAS = 6
+/** La encuesta breve de comprensión y carga se pide una vez cada 30 días. */
+export const DIAS_ENCUESTA = 30
 
 export type Resultado = (typeof RESULTADOS)[number]
 export type TemaDuda = (typeof TEMAS_DUDA)[number]
@@ -304,6 +306,15 @@ export function crearServicioFamilia(pool: Pool) {
     return r.rows[0]
   }
 
+  /** ¿Respondió la encuesta de este niño o niña en los últimos 30 días? */
+  async function encuestaReciente(c: Cliente, autorId: string, ninoId: string): Promise<boolean> {
+    const r = await c.query(
+      `SELECT 1 FROM encuesta_familia WHERE autor_id = $1 AND nino_id = $2 AND respondida_en > now() - make_interval(days => $3) LIMIT 1`,
+      [autorId, ninoId, DIAS_ENCUESTA],
+    )
+    return r.rowCount === 1
+  }
+
   return {
     // ---------- Inicio (B01–B03) ----------
 
@@ -323,6 +334,7 @@ export function crearServicioFamilia(pool: Pool) {
         const o = objetivo.rows[0]
         const informe = informes[0] ?? null
         const tareaHoy = deHoy(tareas, semana, hoy)[0] ?? null
+        const vacio = tareas.length === 0 && !informe
         return {
           nino: ctx.nino,
           tareaHoy: tareaHoy ? tareaDto(tareaHoy, ctx.nino.id) : null,
@@ -333,7 +345,9 @@ export function crearServicioFamilia(pool: Pool) {
           terminosInforme: informe ? await terminos(c, informe.terminos_glosario) : [],
           capsula: await recomendada(c),
           proximaSesion: await proximaSesion(c, ctx.planId, ctx.nino.id),
-          vacio: tareas.length === 0 && !informe,
+          // Sin nada que hacer en casa todavía, no hay sobre qué preguntar.
+          encuestaPendiente: !vacio && !(await encuestaReciente(c, actor.id, ctx.nino.id)),
+          vacio,
         }
       }),
 
@@ -562,6 +576,30 @@ export function crearServicioFamilia(pool: Pool) {
           [ctx.planId, `${yo.rows[0]?.nombre ?? 'La familia'} escribió una duda`, texto],
         )
         await auditar(c, { actorId: actor.id, accion: 'familia.duda', ninoId: ctx.nino.id, detalle: { tema: datos.tema } })
+      }),
+
+    /**
+     * Encuesta breve (1 a 5): cuánto entiende el proceso y cuánta carga le significa. Alimenta los
+     * indicadores de comprensión y carga de administración, que solo ve cifras sumadas (nr_impacto).
+     * Una vez cada 30 días: otra respuesta antes responde 409 ya_decidida.
+     */
+    responderEncuesta: (actor: Actor, datos: { comprension: number; carga: number }) =>
+      como(actor, async (c) => {
+        const ctx = await contexto(c, actor, 'familia.encuesta')
+        for (const campo of ['comprension', 'carga'] as const) {
+          const v = datos[campo]
+          if (!Number.isInteger(v) || v < 1 || v > 5) throw invalido(campo)
+        }
+        // Dos envíos simultáneos (doble toque) no deben dejar dos respuestas.
+        await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`encuesta:${actor.id}:${ctx.nino.id}`])
+        if (await encuestaReciente(c, actor.id, ctx.nino.id)) throw new ApiError('ya_decidida')
+        const r = await c.query<{ respondida_en: Date }>(
+          'INSERT INTO encuesta_familia (nino_id, autor_id, comprension, carga) VALUES ($1, $2, $3, $4) RETURNING respondida_en',
+          [ctx.nino.id, actor.id, datos.comprension, datos.carga],
+        )
+        // Las respuestas no van a la auditoría: solo que se respondió.
+        await auditar(c, { actorId: actor.id, accion: 'familia.encuesta', ninoId: ctx.nino.id })
+        return { respondidaEn: ts(r.rows[0]!.respondida_en)! }
       }),
 
     // ---------- Mi cuenta (B19–B23) ----------

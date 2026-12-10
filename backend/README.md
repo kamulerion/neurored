@@ -66,13 +66,14 @@ Los mismos del frontend (`marcela@`, `daniela@`, `rodrigo@`, `soto@`, `admin@neu
 | `POST /api/auth/clave` | Público | Crea la contraseña con el enlace; cierra todas las sesiones de la cuenta. Si la cuenta pide 2 pasos y aún no los tiene, entrega la clave TOTP y una prueba de 15 minutos para activarlos (F05) |
 | `POST /api/auth/2pasos/activar` | Público | Con esa prueba y el primer código, activa los 2 pasos y entrega 8 códigos de respaldo (se muestran una sola vez) |
 | `GET /api/yo` | Con sesión | Usuario actual (misma forma que `Usuario` del frontend) |
-| `GET /api/familia/inicio` | Cuidador | Tarea de hoy, informe nuevo, próxima sesión y cápsula recomendada (B01) |
+| `GET /api/familia/inicio` | Cuidador | Tarea de hoy, informe nuevo, próxima sesión, cápsula recomendada y si toca la encuesta breve (B01) |
 | `GET /api/familia/tareas` · `GET …/:id` | Cuidador | Tareas de la semana y anteriores; detalle con pasos y términos (B02, B09) |
 | `POST /api/familia/tareas/:id/registros` | Cuidador | Cómo le fue (hasta 6 días atrás; se corrige el propio; si ya registró otra persona ese día, `409`) (B03–B05) |
 | `GET /api/familia/informes/:id` | Cuidador | Informe aprobado por la terapeuta; abrirlo lo marca como leído (B06–B08) |
 | `GET /api/familia/glosario` · `GET …/:id` · `POST …/:id/guardar` | Cuidador | Glosario en palabras simples (B10–B11) |
 | `GET /api/familia/capsulas` · `GET …/:id` · `POST …/:id/opinion` | Cuidador | Cápsulas educativas; abrirla la marca como vista (B12–B14) |
 | `POST /api/familia/ayuda/urgente` · `POST /api/familia/dudas` | Cuidador | Avisan a la terapeuta responsable como alerta (urgencias sin repetir en 10 min) (B15–B17) |
+| `POST /api/familia/encuesta` | Cuidador | Encuesta breve: comprensión del proceso y carga del cuidado, de 1 a 5; una vez cada 30 días (`409 ya_decidida` si ya respondió). Nadie del equipo la ve una por una: solo sumada en `nr_impacto` |
 | `GET /api/familia/cuenta` · `POST /api/familia/perfil-lectura` | Cuidador | Cuenta, permisos y cómo prefiere leer los informes (B18–B19) |
 | `GET /api/familia/permisos` | Representante legal | Permisos de escuela y salud de su hijo o hija (B20) |
 | `POST /api/familia/permisos/:id/revocar` | Representante legal | Revoca y avisa a la terapeuta (B22–B23) |
@@ -108,7 +109,7 @@ Los mismos del frontend (`marcela@`, `daniela@`, `rodrigo@`, `soto@`, `admin@neu
 
 Una decisión de la terapeuta es final: aprobar o rechazar dos veces responde `409 ya_decidida`, y la base lo impide también con un disparador (`004_terapeuta.sql`). Los agentes Analista, Traductor y Orquestador son puertos (`src/modulos/agentes/analista.ts` y `orquestador.ts`). Sin `AGENTES_URL` responden las versiones simuladas del propio backend; con `AGENTES_URL` y `AGENTES_CLAVE`, el servicio en Python de `agentes/` (`src/modulos/agentes/http.ts`). El agente se llama fuera de la transacción y el resultado se guarda solo si el acceso sigue vigente; cualquier fallo del servicio llega como un error genérico y no se guarda nada. La excepción es el Orquestador, que falla cerrado: si no responde, la indicación de salud se guarda igual, oculta para la familia, con una alerta para que la terapeuta la revise a mano.
 
-**Administración sin datos clínicos.** Las cifras de impacto salen solo de funciones `SECURITY DEFINER` de la base (`008_admin.sql`: `nr_impacto`, `nr_equipo_a_cargo`, `nr_fundacion_admin`), que rechazan a cualquier rol que no sea administración y nunca devuelven filas individuales: los grupos de menos de 5 familias traen solo la cantidad y las disciplinas pequeñas se suman en «otras». Las familias se agrupan por la disciplina de su terapeuta responsable; la tarea registrada se mide contra los días esperados, el avance con la escala GAS y la comprensión y la carga con la encuesta breve a la familia (`encuesta_familia`, por ahora solo con datos de la semilla). La semilla agrega 39 familias ficticias para que el panel tenga cifras (`scripts/semilla-impacto.ts`; nunca a cargo de Daniela ni de Paula, que usan las pruebas).
+**Administración sin datos clínicos.** Las cifras de impacto salen solo de funciones `SECURITY DEFINER` de la base (`008_admin.sql`: `nr_impacto`, `nr_equipo_a_cargo`, `nr_fundacion_admin`), que rechazan a cualquier rol que no sea administración y nunca devuelven filas individuales: los grupos de menos de 5 familias traen solo la cantidad y las disciplinas pequeñas se suman en «otras». Las familias se agrupan por la disciplina de su terapeuta responsable; la tarea registrada se mide contra los días esperados, el avance con la escala GAS y la comprensión y la carga con la encuesta breve a la familia (`encuesta_familia`, que la familia responde una vez al mes desde su inicio). La semilla agrega 39 familias ficticias para que el panel tenga cifras (`scripts/semilla-impacto.ts`; nunca a cargo de Daniela ni de Paula, que usan las pruebas).
 
 **Enlaces de un solo uso** (`src/modulos/auth/cuenta.ts`, tabla `token_cuenta`). En la base queda solo el SHA-256 del token y el enlace va después de `#` (`<APP_URL>/restablecer#<token>`), así no llega a ningún servidor ni queda en el `Referer`. Un enlace nuevo deja sin efecto los anteriores del mismo tipo; usarlo cambia la contraseña, invalida los demás enlaces de la cuenta, cierra todas sus sesiones y limpia los intentos fallidos. Se audita `auth.recuperacion_solicitada`, `auth.clave_cambiada`, `auth.2pasos_activado`, `cuenta.crear`, `cuenta.activar`/`desactivar`/`disciplina` y `admin.impacto`/`reporte`.
 
@@ -134,6 +135,5 @@ El frontend llama a `/api/...` en el mismo origen: en desarrollo, el proxy de Vi
 ## Pendiente (siguientes sprints)
 
 - Proveedor real de correo (hoy se escribe en la consola o no se envía).
-- Pantalla para que la familia responda la encuesta breve de comprensión y carga (`encuesta_familia`).
 - Búsqueda semántica (RAG) de los agentes y la tabla `fragmento` con pgvector (`003_vectores.sql` se omite si la extensión no está instalada).
 - Cifrado por campo (AES-256-GCM) de diagnósticos y medicación.

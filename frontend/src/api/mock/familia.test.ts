@@ -29,6 +29,15 @@ describe('servicios de la familia (datos ficticios)', () => {
     expect(r.vacio).toBe(false)
   })
 
+  it('la encuesta breve se pide hasta responderla y no acepta una segunda en el mes', async () => {
+    expect((await esperar(familia.inicio())).encuestaPendiente).toBe(true)
+    await expect(esperar(familia.responderEncuesta({ comprension: 0, carga: 3 }))).rejects.toMatchObject({ detalle: { codigo: 'datos_invalidos' } })
+    await esperar(familia.responderEncuesta({ comprension: 4, carga: 2 }))
+    expect((await esperar(familia.inicio())).encuestaPendiente).toBe(false)
+    await expect(esperar(familia.responderEncuesta({ comprension: 1, carga: 5 }))).rejects.toMatchObject({ detalle: { codigo: 'ya_decidida' } })
+    expect(leer().encuestas).toMatchObject([{ autorId: 'u-cuidadora-marcela', comprension: 4, carga: 2 }])
+  })
+
   it('registrar la tarea de hoy la saca de "Hoy" y suma la semana', async () => {
     const antes = await esperar(familia.tareas())
     expect(antes.hoy.map((t) => t.id)).toEqual(['t-pausa'])

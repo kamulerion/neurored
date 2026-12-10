@@ -10,7 +10,7 @@ import { Eyebrow } from '@/components/ui/Card'
 import { ListRow } from '@/components/ui/ListRow'
 import { TextArea } from '@/components/ui/TextField'
 import { useMutation } from '@tanstack/react-query'
-import { EncabezadoFamilia } from './comunes'
+import { EncabezadoFamilia, COLUMNA_ANGOSTA } from './comunes'
 import { useEnviarDuda, useInicio } from './consultas'
 import { dudaSchema } from './esquemas'
 import { conPunto, familiaDe } from './textos'
@@ -166,7 +166,7 @@ export function DudaPage() {
 
   if (enviar.isSuccess) {
     return (
-      <div className="md:max-w-[560px]">
+      <div className={COLUMNA_ANGOSTA}>
         <EncabezadoFamilia back="/familia/ayuda" eyebrow={eyebrow} title="Escribir al equipo" />
         <Aviso tono="exito" titulo="Enviamos su duda">
           Le llega a la terapeuta responsable. Le responderá en horario de la fundación.
@@ -179,7 +179,7 @@ export function DudaPage() {
   }
 
   return (
-    <div className="md:max-w-[560px]">
+    <div className={COLUMNA_ANGOSTA}>
       <EncabezadoFamilia back="/familia/ayuda" eyebrow={eyebrow} title="Escribir al equipo">
         Su mensaje le llega a la terapeuta responsable. No es un chat: le responderá en horario de la fundación.
       </EncabezadoFamilia>

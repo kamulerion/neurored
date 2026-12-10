@@ -58,6 +58,12 @@ function BuscarGlosario() {
   )
 }
 
+/**
+ * Pantallas de una columna angosta (formularios): el contenido no pasa de 560 px, pero el encabezado
+ * usa todo el ancho para que el título no se corte junto a Ayuda, Buscar y la cuenta.
+ */
+export const COLUMNA_ANGOSTA = 'md:[&>:not(header)]:max-w-[560px]'
+
 /** Encabezado de las pantallas de la familia: logo o volver, Ayuda (o avatar) en celular; ayuda, búsqueda y avatar en escritorio. */
 export function EncabezadoFamilia({
   eyebrow,

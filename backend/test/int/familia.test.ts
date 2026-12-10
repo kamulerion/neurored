@@ -210,6 +210,33 @@ describe('ayuda y cuenta (B16–B23)', () => {
     expect((await pool.query("SELECT tema FROM duda WHERE texto LIKE '%patio%'")).rows).toEqual([{ tema: 'tarea' }])
   })
 
+  it('la encuesta breve se pide una vez cada 30 días y guarda solo los puntajes', async () => {
+    expect((await get('marcela', `${F}/inicio`)).json().encuestaPendiente).toBe(true)
+    for (const malo of [{ comprension: 0, carga: 3 }, { comprension: 3, carga: 6 }, { comprension: 2.5, carga: 3 }, { comprension: 3 }, {}]) {
+      expect((await post('marcela', `${F}/encuesta`, malo)).statusCode).toBe(400)
+    }
+    const r = await post('marcela', `${F}/encuesta`, { comprension: 4, carga: 2 })
+    expect(r.statusCode, r.body).toBe(201)
+    expect(r.json().respondidaEn).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+    expect((await get('marcela', `${F}/inicio`)).json().encuestaPendiente).toBe(false)
+    // Un segundo envío (doble toque u otra pestaña) no deja dos respuestas.
+    const dos = await post('marcela', `${F}/encuesta`, { comprension: 1, carga: 5 })
+    expect(dos.statusCode).toBe(409)
+    expect(dos.json().error).toBe('ya_decidida')
+    const filas = await pool.query(`SELECT nino_id, comprension, carga FROM encuesta_familia WHERE autor_id = (SELECT id FROM usuario WHERE email = 'marcela@neurored.test')`)
+    expect(filas.rows).toEqual([{ nino_id: s.ninos.n1, comprension: 4, carga: 2 }])
+    // La auditoría registra que respondió, no qué respondió.
+    const aud = await pool.query(`SELECT detalle FROM auditoria WHERE accion = 'familia.encuesta' AND actor_id = (SELECT id FROM usuario WHERE email = 'marcela@neurored.test')`)
+    expect(aud.rows).toHaveLength(1)
+    expect(JSON.stringify(aud.rows[0].detalle ?? {})).not.toMatch(/comprension|carga/)
+    // Pasados 30 días se vuelve a pedir.
+    await pool.query(`UPDATE encuesta_familia SET respondida_en = now() - interval '31 days' WHERE autor_id = (SELECT id FROM usuario WHERE email = 'marcela@neurored.test')`)
+    expect((await get('marcela', `${F}/inicio`)).json().encuestaPendiente).toBe(true)
+    // Otros roles no responden, y una familia sin tareas ni informes no la ve.
+    expect((await post('daniela', `${F}/encuesta`, { comprension: 3, carga: 3 })).statusCode).toBe(403)
+    expect((await get('jorge', `${F}/inicio`)).json().encuestaPendiente).toBe(false)
+  })
+
   it('Mi cuenta muestra el perfil de lectura y lo guarda', async () => {
     const c = (await get('marcela', `${F}/cuenta`)).json()
     expect(c).toMatchObject({

@@ -50,7 +50,7 @@ export function PageHeader({
         </div>
         {desktopActions && <div className="hidden shrink-0 items-center gap-3 md:flex">{desktopActions}</div>}
       </div>
-      {children && <div className="mt-2 text-[15px] leading-[1.45] text-muted">{children}</div>}
+      {children && <div className="mt-2 max-w-[720px] text-[15px] leading-[1.45] text-muted">{children}</div>}
     </header>
   )
 }

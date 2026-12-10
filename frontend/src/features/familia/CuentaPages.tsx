@@ -12,7 +12,7 @@ import { SkeletonCards } from '@/components/ui/Skeleton'
 import { useCerrarSesion } from '@/features/auth/useCerrarSesion'
 import { cx } from '@/lib/cx'
 import { fmtCorto, fmtHora, fmtLargo } from '@/lib/fechas'
-import { EncabezadoFamilia, ErrorCarga } from './comunes'
+import { EncabezadoFamilia, ErrorCarga, COLUMNA_ANGOSTA } from './comunes'
 import { useAutorizarPermiso, useCuenta, useGuardarPerfil, usePermisos, useRevocarPermiso } from './consultas'
 import { conPunto } from './textos'
 
@@ -84,7 +84,7 @@ export function CuentaPage() {
 export function PerfilLecturaPage() {
   const { data, isPending, error, refetch } = useCuenta()
   return (
-    <div className="md:max-w-[560px]">
+    <div className={COLUMNA_ANGOSTA}>
       <EncabezadoFamilia back="/familia/cuenta" avatarEnCelular title="Perfil de lectura">
         Así adaptamos los informes y tareas para usted. Puede cambiarlo cuando quiera.
       </EncabezadoFamilia>
@@ -365,7 +365,7 @@ function Historial({ permisos }: { permisos: Permiso[] }) {
 export function DatosContactoPage() {
   const { data, isPending, error, refetch } = useCuenta()
   return (
-    <div className="md:max-w-[560px]">
+    <div className={COLUMNA_ANGOSTA}>
       <EncabezadoFamilia back="/familia/cuenta" avatarEnCelular title="Mis datos de contacto" />
       {isPending ? (
         <SkeletonCards lineas={[2, 2]} />

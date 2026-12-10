@@ -35,6 +35,7 @@ import {
   DatosContactoPage,
   PerfilLecturaPage,
 } from '@/features/familia/CuentaPages'
+import { EncuestaPage } from '@/features/familia/EncuestaPage'
 import { FamiliaRaiz } from '@/features/familia/FamiliaRaiz'
 import { InformeOriginalPage, InformePage } from '@/features/familia/InformePages'
 import { InicioPage } from '@/features/familia/InicioPage'
@@ -102,6 +103,7 @@ export const rutas: RouteObject[] = [
                   { path: 'ayuda/ahora', element: <AyudaAhoraPage /> },
                   { path: 'ayuda/duda', element: <DudaPage /> },
                   { path: 'ayuda/preguntas', element: <PreguntasPage /> },
+                  { path: 'encuesta', element: <EncuestaPage /> },
                   { path: 'cuenta', element: <CuentaPage /> },
                   { path: 'cuenta/lectura', element: <PerfilLecturaPage /> },
                   { path: 'cuenta/consentimientos', element: <ConsentimientosPage /> },

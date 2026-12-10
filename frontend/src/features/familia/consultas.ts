@@ -40,6 +40,7 @@ export const useRegistrarTarea = (id: string) =>
 export const useGuardarTermino = () => useCambio((id: string) => api.familia.guardarTermino(id))
 export const useOpinarCapsula = (id: string) => useCambio((o: OpinionCapsula) => api.familia.opinarCapsula(id, o))
 export const useEnviarDuda = () => useCambio((d: { tema: TemaDuda; texto: string }) => api.familia.enviarDuda(d))
+export const useResponderEncuesta = () => useCambio((d: { comprension: number; carga: number }) => api.familia.responderEncuesta(d))
 export const useGuardarPerfil = () => useCambio((p: PerfilLectura) => api.familia.guardarPerfilLectura(p))
 export const useRevocarPermiso = () => useCambio((id: string) => api.familia.revocarPermiso(id))
 export const useAutorizarPermiso = () => useCambio((id: string) => api.familia.autorizarPermiso(id))
