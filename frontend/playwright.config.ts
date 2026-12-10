@@ -22,7 +22,8 @@ export default defineConfig({
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
-    command: 'npm run dev -- --host 127.0.0.1 --port 4173 --strictPort',
+    // --bypass-lock: permite esta instancia aislada aunque el dev server normal (5173) esté encendido.
+    command: 'npm run dev -- --host 127.0.0.1 --port 4173 --strictPort --bypass-lock',
     url: 'http://127.0.0.1:4173',
     // El .env.local del repositorio apunta a la API real; aquí se fuerza el modo ficticio.
     env: { VITE_USE_MOCKS: 'true' },
