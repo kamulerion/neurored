@@ -19,7 +19,7 @@ import * as mockTerapeuta from './mock/terapeuta'
  * Con `VITE_USE_MOCKS=false` responde la API real (`./http/`, ver backend/README). Los dos lados
  * tienen las mismas firmas: el compilador lo comprueba con los tipos de abajo.
  */
-export const usarMocks = import.meta.env.VITE_USE_MOCKS !== 'false'
+export const usarMocks = import.meta.env.MODE === 'test' || import.meta.env.VITE_USE_MOCKS !== 'false'
 
 interface Api {
   auth: Servicios<typeof mockAuth> & Pick<typeof mockAuth, 'alSesionExpirada'>

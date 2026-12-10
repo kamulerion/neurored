@@ -198,7 +198,7 @@ export function crearServicioTerapeuta(
   pool: Pool,
   analista: AgenteAnalista,
   traductor: AgenteTraductor = traductorSimulado,
-  cifrador: Cifrador = crearCifrador([CLAVE_DESARROLLO]),
+  cifrador: Cifrador = crearCifrador(CLAVE_DESARROLLO),
   buscador: BuscadorRegistros = buscadorTextoCompleto,
 ) {
   const como = <T>(actor: Actor, fn: (c: Cliente) => Promise<T>) => comoUsuario(pool, actor.id, fn)
