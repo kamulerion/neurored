@@ -115,7 +115,7 @@ Una decisión de la terapeuta es final: aprobar o rechazar dos veces responde `4
 
 **Enlaces de un solo uso** (`src/modulos/auth/cuenta.ts`, tabla `token_cuenta`). En la base queda solo el SHA-256 del token y el enlace va después de `#` (`<APP_URL>/restablecer#<token>`), así no llega a ningún servidor ni queda en el `Referer`. Un enlace nuevo deja sin efecto los anteriores del mismo tipo; usarlo cambia la contraseña, invalida los demás enlaces de la cuenta, cierra todas sus sesiones y limpia los intentos fallidos. Se audita `auth.recuperacion_solicitada`, `auth.clave_cambiada`, `auth.2pasos_activado`, `cuenta.crear`, `cuenta.activar`/`desactivar`/`disciplina` y `admin.impacto`/`reporte`.
 
-**Correo.** Es un puerto (`src/modulos/correo/correo.ts`): con `CORREO_MODO=consola` (por omisión fuera de producción) el correo, con su enlace, se escribe en la salida de la API para seguirlo a mano; con `desactivado` (por omisión en producción) no se envía. `APP_URL` es la dirección pública del frontend para armar el enlace (por omisión, `FRONTEND_ORIGEN`). Falta conectar un proveedor real de correo.
+**Correo.** Es un puerto (`src/modulos/correo/correo.ts`): con `CORREO_MODO=consola` (por omisión fuera de producción) el correo, con su enlace, se escribe en la salida de la API para seguirlo a mano; con `desactivado` (por omisión en producción) no se envía. `APP_URL` es la dirección pública del frontend para armar el enlace (por omisión, `FRONTEND_ORIGEN`). Con `smtp` se envía por un servidor SMTP (`SMTP_HOST`, `SMTP_PUERTO` —587 por omisión, 465 = TLS directo—, `SMTP_USUARIO`/`SMTP_CLAVE` y `CORREO_REMITENTE`): fuera de la propia máquina se exige el canal cifrado (STARTTLS o TLS), las esperas están acotadas y los correos van marcados como automáticos (`Auto-Submitted`) para que no respondan los mensajes de ausencia. La clave del servidor solo va en el `.env`. `npm run correo:prueba -- destino@correo.cl` comprueba la configuración enviando un correo de prueba.
 
 Las respuestas de error tienen un código estable igual al del frontend (`frontend/src/api/errors.ts`) y un código de seguimiento: `{ "error": "sin_permiso", "seguimiento": "<uuid>" }`.
 
@@ -137,5 +137,4 @@ El frontend llama a `/api/...` en el mismo origen: en desarrollo, el proxy de Vi
 
 ## Pendiente (siguientes sprints)
 
-- Proveedor real de correo (hoy se escribe en la consola o no se envía).
 - Búsqueda semántica (RAG) de los agentes y la tabla `fragmento` con pgvector (`003_vectores.sql` se omite si la extensión no está instalada).
