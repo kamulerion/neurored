@@ -1,0 +1,150 @@
+# NeuroRed · Integración continua: en cada PR y en cada push a main corren las pruebas de las tres
+# partes. Solo datos ficticios (la semilla) y agentes simulados: no hay secretos ni modelo de lenguaje.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '24'
+  PYTHON_VERSION: '3.13'
+
+jobs:
+  agentes:
+    name: Agentes (Python)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: agentes
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: agentes/requirements.txt
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q
+
+  backend:
+    name: Backend (tipos, unitarias e integración)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: neurored_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/neurored_test
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: agentes/requirements.txt
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      # La prueba de contrato backend ↔ agentes levanta el servicio en Python desde agentes/.venv.
+      - name: Entorno de los agentes para la prueba de contrato
+        working-directory: agentes
+        run: python -m venv .venv && .venv/bin/pip install -r requirements.txt
+      - run: npm run test:int
+
+  frontend:
+    name: Frontend (lint, build y pruebas)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npm test
+
+  contrato:
+    name: Contrato frontend ↔ API
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: neurored
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/neurored
+      JWT_SECRETO: ci-solo-pruebas-ci-solo-pruebas-ci-solo-pruebas
+      FRONTEND_ORIGEN: http://localhost:5173
+      PORT: '3001'
+      PRODUCCION: 'false'
+      CORREO_MODO: desactivado
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - name: Instalar dependencias
+        run: npm ci --prefix backend && npm ci --prefix frontend
+      - name: Base recién sembrada
+        working-directory: backend
+        run: npm run db:reset
+      - name: Levantar la API
+        working-directory: backend
+        run: |
+          nohup npm start > ../api.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf http://127.0.0.1:3001/api/salud && exit 0
+            sleep 1
+          done
+          cat ../api.log
+          exit 1
+      - name: Prueba de contrato
+        working-directory: frontend
+        env:
+          NEURORED_API_URL: http://127.0.0.1:3001
+        run: npx vitest run src/api/http/contrato.node.test.ts
+      - name: Registro de la API
+        if: failure()
+        run: cat api.log
