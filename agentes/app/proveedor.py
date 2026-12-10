@@ -33,19 +33,24 @@ class ProveedorAnthropic:
         self._cliente = cliente or anthropic.AsyncAnthropic(timeout=90.0, max_retries=2)
 
     async def generar(self, *, sistema: str, usuario: str, esquema: dict[str, Any], esfuerzo: str) -> dict[str, Any]:
-        extra: dict[str, Any] = {}
-        if self._config.respaldo:
-            # Si el modelo rechaza la petición por política, el servidor la reintenta con otro modelo.
-            extra = {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
+        parametros = {
+            "model": self._config.modelo,
+            "max_tokens": 16000,
+            "system": sistema,
+            "messages": [{"role": "user", "content": usuario}],
+            "output_config": {"effort": esfuerzo, "format": {"type": "json_schema", "schema": esquema}},
+        }
         try:
-            r = await self._cliente.beta.messages.create(
-                model=self._config.modelo,
-                max_tokens=16000,
-                system=sistema,
-                messages=[{"role": "user", "content": usuario}],
-                output_config={"effort": esfuerzo, "format": {"type": "json_schema", "schema": esquema}},
-                **extra,
-            )
+            if self._config.respaldo:
+                # Si el modelo rechaza la petición por política, el servidor la reintenta con otro modelo.
+                r = await self._cliente.beta.messages.create(
+                    **parametros,
+                    betas=["server-side-fallback-2026-07-01"],
+                    fallbacks="default",
+                )
+            else:
+                # Salidas estructuradas y effort son estables en la API normal (incluido Haiku 5.5).
+                r = await self._cliente.messages.create(**parametros)
         except anthropic.RateLimitError as e:
             raise ErrorAgente("proveedor_saturado") from e
         except anthropic.APIStatusError as e:

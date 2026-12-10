@@ -203,8 +203,10 @@ class MensajesFalsos:
 
 def adaptador(respuesta, respaldo=True):
     mensajes = MensajesFalsos(respuesta)
-    falso = SimpleNamespace(beta=SimpleNamespace(messages=mensajes))
-    return ProveedorAnthropic(Config(clave=CLAVE, proveedor="anthropic", respaldo=respaldo), cliente=falso), mensajes
+    mensajes_beta = MensajesFalsos(respuesta)
+    falso = SimpleNamespace(messages=mensajes, beta=SimpleNamespace(messages=mensajes_beta))
+    usado = mensajes_beta if respaldo else mensajes
+    return ProveedorAnthropic(Config(clave=CLAVE, proveedor="anthropic", respaldo=respaldo), cliente=falso), usado
 
 
 def generar(p):
