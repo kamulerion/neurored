@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import 'dotenv/config'
 import { comoUsuario, crearPool, type Pool } from '../../src/db.ts'
-import { analistaSimulado, type EntradaAnalista } from '../../src/modulos/agentes/analista.ts'
+import { analistaSimulado, traductorSimulado, type EntradaAnalista } from '../../src/modulos/agentes/analista.ts'
 import { buscadorTextoCompleto } from '../../src/modulos/busqueda/busqueda.ts'
+import { CLAVE_DESARROLLO, crearCifrador } from '../../src/modulos/cifrado/cifrado.ts'
 import { crearServicioTerapeuta } from '../../src/modulos/terapeuta/servicio.ts'
 import { migrar } from '../../scripts/migrar.ts'
 import { sembrar, type Semilla } from '../../scripts/semilla.ts'
@@ -73,7 +74,7 @@ describe('el Analista recibe los registros recuperados', () => {
   it('entrega el registro relevante antiguo, los recientes y solo las fuentes elegidas', async () => {
     let recibida: EntradaAnalista | undefined
     const espia = { proponer: async (e: EntradaAnalista) => ((recibida = e), analistaSimulado.proponer(e)) }
-    const servicio = crearServicioTerapeuta(pool, espia)
+    const servicio = crearServicioTerapeuta(pool, espia, traductorSimulado, crearCifrador(CLAVE_DESARROLLO))
     const actor = { id: s.usuarios['terapeuta-daniela']!, rol: 'terapeuta' as const, activo: true }
     await servicio.pedirPropuesta(actor, s.ninos.n1!, { pregunta: '¿Cómo le va al volver del recreo?', fuentes: ['sesion', 'hogar'] })
 
