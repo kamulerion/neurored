@@ -53,6 +53,7 @@ Pruebas (con la base local encendida):
 (cd frontend && NEURORED_API_URL=http://127.0.0.1:3001 \
   npx vitest run src/api/http/contrato.node.test.ts)                   # 30
 (cd backend && npm run test:carga -- --connections 200 --duration 10)
+(cd backend && npm run test:carga:endpoints)                # p99 por endpoint, 10 conexiones
 ```
 
 La prueba de carga no forma parte de CI: mide `GET /api/familia/inicio` con 200 conexiones durante 10 s y desactiva el límite por IP solo en esa instancia.
