@@ -6,6 +6,8 @@ Plataforma web para acompañar a niños y niñas con desafíos en su desarrollo 
 
 Proyecto Integrado **TIHV43** (INACAP). Todos los datos son **ficticios**: no se usan datos reales de niños, niñas ni familias.
 
+> **Demo en vivo:** https://64.176.4.56.sslip.io — Vultr Santiago, HTTPS automático y datos ficticios. La operación del servidor está en [`deploy/README.md`](deploy/README.md).
+
 ## Arquitectura
 
 ```
@@ -156,4 +158,4 @@ neurored/
 - [Frontend](frontend/README.md) — pantallas, mocks y conexión con la API.
 - [Agentes](agentes/README.md) — contrato, proveedores y OWASP LLM.
 - [Runbook](RUNBOOK.md) — operación, diagnóstico y guion de demo.
-- [Despliegue Docker + Oracle](deploy/README.md) — Caddy/TLS, Compose, respaldos y actualización.
+- [Despliegue en VPS con Docker](deploy/README.md) — Vultr, Caddy/TLS, Compose, respaldos y actualización.

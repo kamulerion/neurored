@@ -1,4 +1,4 @@
-# Despliegue de NeuroRed en una VPS de Oracle
+# Despliegue de NeuroRed en una VPS
 
 Stack de producción con Docker Compose:
 
@@ -12,40 +12,38 @@ Solo Caddy publica `80/443`. PostgreSQL, `api` y `agentes` quedan en la red inte
 La API corre con `PRODUCCION=true`, cookies `Secure`, HSTS y confianza en el proxy (`TRUST_PROXY=true`).
 El frontend se compila con `VITE_USE_MOCKS=false` para hablar con la API real.
 
-## 1. Crear la VPS en Oracle Cloud
+## Instancia de demostración
 
-1. Crea una instancia **Ubuntu 24.04** (o 22.04), por ejemplo `VM.Standard.A1.Flex` o `VM.Standard.E2.1.Micro`.
-2. Asigna una **IP pública** y guarda la clave SSH.
-3. En la **Security List / NSG** de la VCN abre ingress TCP **22, 80 y 443**.
+- **URL:** https://64.176.4.56.sslip.io
+- **Proveedor:** Vultr Cloud Compute, Santiago de Chile
+- **Sistema:** Debian 13, 1 vCPU, 1 GB de RAM, 2,3 GB de swap
+- **TLS:** Let's Encrypt automático mediante Caddy
+- **Datos:** semilla ficticia (51 cuentas, 45 niños y niñas)
+
+## 1. Crear la VPS
+
+La instalación validada usa **Vultr Cloud Compute, Santiago de Chile**, Debian 13, 1 vCPU / 1 GB de RAM / 25 GB SSD y 2 GB de swap. Para producción con más tráfico, 2 vCPU / 4 GB es más cómodo.
+
+1. Crea una instancia **Debian 13** o **Ubuntu 24.04/22.04**.
+2. Asigna una **IP pública** y una **clave SSH** (no uses contraseña).
+3. En el firewall del proveedor abre TCP **22, 80 y 443**.
 4. Entra por SSH:
 
 ```bash
-ssh ubuntu@IP_PUBLICA
+ssh root@IP_PUBLICA
 ```
 
-Si la instancia usa `opc` (Oracle Linux), usa ese usuario y los comandos `dnf` de más abajo.
+En Vultr, el firewall se configura en **Products → servidor → Settings → Firewall**. Si el proveedor no tiene firewall, `ufw` en el sistema es suficiente.
 
 ## 2. Instalar Docker
 
-En Ubuntu:
+En Debian/Ubuntu, con el instalador oficial:
 
 ```bash
 curl -fsSL https://get.docker.com | sudo sh
-sudo usermod -aG docker "$USER"
-newgrp docker
+sudo systemctl enable --now docker
 docker --version
 docker compose version
-```
-
-En Oracle Linux:
-
-```bash
-sudo dnf install -y dnf-utils
-sudo dnf config-manager --add-repo https://download.docker.com/linux/centos/docker-ce.repo
-sudo dnf install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
-sudo systemctl enable --now docker
-sudo usermod -aG docker "$USER"
-newgrp docker
 ```
 
 Si la instancia tiene `ufw` activo:
@@ -67,9 +65,11 @@ sudo firewall-cmd --reload
 ## 3. Clonar el repositorio
 
 ```bash
-git clone https://github.com/camisauurus/neurored.git
+git clone https://github.com/kamulerion/neurored.git
 cd neurored/deploy
 ```
+
+Si usas otro fork, reemplaza la URL por la de tu repositorio.
 
 ## 4. Configurar secretos
 
@@ -98,7 +98,14 @@ de Let's Encrypt automáticamente, siempre que 80/443 estén abiertos.
 ## 5. Levantar el stack
 
 ```bash
-docker compose up -d --build
+# El primer build puede tardar; en una VPS de 1 GB construye una imagen a la vez
+# para no agotar la memoria (la instancia de referencia tiene 2 GB de swap).
+docker compose pull db caddy
+docker compose build agentes
+docker compose build api
+docker compose build web
+docker compose up -d
+
 docker compose ps
 docker compose logs -f api
 ```
@@ -116,6 +123,9 @@ Verifica:
 ```bash
 curl -fsS https://TU_DOMINIO/api/salud
 curl -fsS https://TU_DOMINIO/
+# Debe indicar "proveedor":"anthropic"
+docker compose exec -T agentes python -c \
+  "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/salud').read().decode())"
 ```
 
 Abre `https://TU_DOMINIO` y entra con las cuentas demo:
@@ -137,7 +147,10 @@ Actualizar una versión:
 
 ```bash
 git pull
-docker compose up -d --build
+docker compose build agentes
+docker compose build api
+docker compose build web
+docker compose up -d
 ```
 
 El arranque (`scripts/preparar-base.ts`) vuelve a aplicar migraciones; no vuelve a sembrar si ya hay usuarios.
@@ -154,7 +167,27 @@ Restauración:
 gunzip -c neurored-2026-12-10.sql.gz | docker compose exec -T db psql -U neurored -d neurored
 ```
 
-Programa el respaldo con `cron` y guárdalo fuera de la VPS. Prueba una restauración antes de la demo.
+Programa el respaldo y guárdalo fuera de la VPS. Prueba una restauración antes de la demo.
+
+### Respaldo automático con systemd
+
+El repositorio incluye `deploy/backup/` para ejecutar un respaldo diario a las 03:30 UTC con retención de 7 días:
+
+```bash
+sudo install -m 700 deploy/backup/neurored-backup.sh /usr/local/sbin/neurored-backup
+sudo install -m 644 deploy/backup/neurored-backup.service /etc/systemd/system/
+sudo install -m 644 deploy/backup/neurored-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now neurored-backup.timer
+
+# Ejecutar y comprobar una copia inmediata
+sudo systemctl start neurored-backup.service
+sudo systemctl status neurored-backup.service --no-pager
+ls -lh /opt/neurored/backups
+gzip -t /opt/neurored/backups/neurored-*.sql.gz
+```
+
+El script usa el directorio `/opt/neurored/deploy`; si el proyecto está en otra ruta, ajusta `NEURORED_DEPLOY_DIR` y `NEURORED_BACKUP_DIR` en el servicio.
 
 ## 7. Seguridad
 
@@ -170,7 +203,7 @@ Programa el respaldo con `cron` y guárdalo fuera de la VPS. Prueba una restaura
 
 | Síntoma | Causa probable | Acción |
 |---|---|---|
-| Caddy no obtiene certificado | DNS no apunta a la IP o 80/443 cerrados | Revisa la Security List, `dig DOMAIN`, `docker compose logs caddy` |
+| Caddy no obtiene certificado | DNS no apunta a la IP o 80/443 cerrados | Revisa el firewall del proveedor, `dig DOMAIN`, `docker compose logs caddy` |
 | `api` reinicia esperando la base | Contraseña o URL de PostgreSQL incorrecta | `docker compose logs db api`; revisa `POSTGRES_PASSWORD` |
 | La web muestra datos ficticios | Se compiló con `VITE_USE_MOCKS` distinto de `false` | Reconstruye: `docker compose build --no-cache web` |
 | Login falla con “sin conexión” | Estás en HTTP y `PRODUCCION=true` exige cookies Secure | Usa HTTPS (dominio o `IP.sslip.io`) |
