@@ -95,6 +95,27 @@ de Let's Encrypt automáticamente, siempre que 80/443 estén abiertos.
 `ANTHROPIC_API_KEY` se pega en `.env`; nunca se versiona. El modelo queda fijado a
 `claude-haiku-5-5` por `docker-compose.yml` y por la validación del servicio de agentes.
 
+### Correo real para invitaciones y recuperación
+
+El envío SMTP se configura con estas variables:
+
+```env
+CORREO_MODO=smtp
+SMTP_HOST=smtp.gmail.com
+SMTP_PUERTO=587
+SMTP_USUARIO=cuenta@gmail.com
+SMTP_CLAVE=contraseña-de-aplicación-sin-espacios
+CORREO_REMITENTE="NeuroRed <cuenta@gmail.com>"
+```
+
+Con Gmail hay que activar la verificación en 2 pasos y crear una **contraseña de aplicación**
+en `https://myaccount.google.com/apppasswords`; no sirve la contraseña normal de la cuenta.
+El remitente debe coincidir con el correo autenticado.
+
+Al crear una persona desde **Administración → Personas**, la API envía la invitación real.
+El enlace de recuperación también se envía por correo. Las alertas internas de la app todavía
+no generan correo: se muestran en la bandeja de la plataforma.
+
 ## 5. Levantar el stack
 
 ```bash
@@ -196,6 +217,7 @@ El script usa el directorio `/opt/neurored/deploy`; si el proyecto está en otra
 - Usa SSH con clave, no contraseña; idealmente restringe el origen del puerto 22.
 - Mantén el sistema y las imágenes al día: `sudo apt update && sudo apt upgrade`, `docker compose pull`.
 - La API key de Anthropic se puede revocar desde la consola; si se filtra, revócala y crea otra.
+- La contraseña de aplicación SMTP es una credencial más: vive solo en `deploy/.env` y conviene revocarla al terminar la demo.
 - Para producción real, configura `CORREO_MODO=smtp` y un proveedor de correo, y activa respaldos externos.
 - El proyecto usa **solo Haiku 5.5**. Cualquier otro `AGENTES_MODELO` hace fallar el arranque de los agentes, para evitar costos inesperados. Para la demo local sin VPS existe además `compose.yaml` en la raíz (agentes simulados, puerto 8080).
 
