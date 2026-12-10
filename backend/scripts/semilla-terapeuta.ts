@@ -1,5 +1,6 @@
 import type pg from 'pg'
 import { hoyLocal } from '../src/modulos/auth/usuarios.ts'
+import { cifradorDelEntorno } from './cifrar-existentes.ts'
 
 /**
  * Datos ficticios del lado de la terapeuta (subconjunto de `frontend/src/api/mock/fixturesTerapeuta.ts`),
@@ -27,6 +28,8 @@ export async function sembrarTerapeuta(
     plan[clave] = (await c.query<{ id: string }>('SELECT id FROM plan_terapeutico WHERE nino_id = $1', [id])).rows[0]!.id
   }
   const ids: Record<string, string> = {}
+  // Las indicaciones de salud se guardan cifradas, como lo hace el servicio (009_cifrado.sql).
+  const cifrador = cifradorDelEntorno()
   const daniela = usuarios['terapeuta-daniela']!
   const paula = usuarios['terapeuta-paula']!
   const rodrigo = usuarios['docente-rodrigo']!
@@ -103,7 +106,11 @@ export async function sembrarTerapeuta(
       await c.query<{ id: string }>(
         `INSERT INTO registro (plan_id, tipo, autor_id, disciplina, fecha, titulo, detalle, contenido, visible_familia, visto_por_terapeuta, objetivo_id, estrategia_id)
          VALUES ($2,$3,$4,$5, ${TS},$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
-        [fecha, plan[n], tipo, autor, disciplina, titulo, detalle, JSON.stringify(contenido), visible, visto, objetivo ? ids[objetivo] : null, estrategia ? ids[estrategia] : null],
+        [
+          fecha, plan[n], tipo, autor, disciplina,
+          tipo === 'indicacion_salud' ? cifrador.cifrar(titulo, 'registro.titulo') : titulo,
+          tipo === 'indicacion_salud' ? cifrador.cifrar(detalle, 'registro.detalle') : detalle,
+          JSON.stringify(contenido), visible, visto, objetivo ? ids[objetivo] : null, estrategia ? ids[estrategia] : null],
       )
     ).rows[0]!.id
   }
@@ -121,7 +128,7 @@ export async function sembrarTerapeuta(
       JSON.stringify({
         registroId: ids['sal-1'],
         fuente: 'Indicación de salud · Dra. Soto',
-        indicacion: 'Cambio de horario del tratamiento a la mañana; puede dar somnolencia los primeros días.',
+        indicacion: cifrador.cifrar('Cambio de horario del tratamiento a la mañana; puede dar somnolencia los primeros días.', 'alerta.indicacion'),
         estrategiaId: ids['e-pausas'],
         estrategia: 'Pausa de movimiento antes de tareas de mesa',
         sugerencia: 'Observar la primera semana y, si hay somnolencia, mover la pausa a la tarde.',

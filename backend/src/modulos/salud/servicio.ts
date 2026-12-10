@@ -3,6 +3,7 @@ import { ApiError } from '../../errores.ts'
 import { exigirAccesoNino, registrarDenegacion, type Actor } from '../acceso/repositorio.ts'
 import type { AgenteOrquestador, ConflictoDetectado, EstrategiaActiva, TipoIndicacion } from '../agentes/orquestador.ts'
 import { auditar } from '../auditoria/auditoria.ts'
+import type { Cifrador } from '../cifrado/cifrado.ts'
 import { aDto, hoyLocal, usuarioPorId, type UsuarioDto } from '../auth/usuarios.ts'
 import { DISCIPLINAS, ts } from '../terapeuta/dto.ts'
 
@@ -53,7 +54,7 @@ export function tituloIndicacion(tipo: TipoIndicacion, detalle: string): string 
 /** Una indicación está en revisión mientras tenga una alerta de conflicto abierta. */
 const EN_REVISION = `EXISTS (SELECT 1 FROM alerta a WHERE a.registro_id = r.id AND a.origen = 'conflicto' AND a.revisada_en IS NULL)`
 
-export function crearServicioSalud(pool: Pool, orquestador: AgenteOrquestador) {
+export function crearServicioSalud(pool: Pool, orquestador: AgenteOrquestador, cifrador: Cifrador) {
   const como = <T>(actor: Actor, fn: (c: Cliente) => Promise<T>) => comoUsuario(pool, actor.id, fn)
 
   async function exigirSalud(c: Cliente, actor: Actor, recurso: string): Promise<UsuarioDto> {
@@ -218,7 +219,13 @@ export function crearServicioSalud(pool: Pool, orquestador: AgenteOrquestador) {
         const r = await c.query<{ id: string; fecha: Date }>(
           `INSERT INTO registro (plan_id, tipo, autor_id, titulo, detalle, contenido, visible_familia)
            VALUES ($1, 'indicacion_salud', $2, $3, $4, $5, $6) RETURNING id, fecha`,
-          [p.plan_id, actor.id, tituloIndicacion(d.tipo, detalle), detalle, JSON.stringify(contenido), !revisar],
+          [
+            p.plan_id, actor.id,
+            // Título y detalle pueden nombrar medicación: se guardan cifrados (AES-256-GCM).
+            cifrador.cifrar(tituloIndicacion(d.tipo, detalle), 'registro.titulo'),
+            cifrador.cifrar(detalle, 'registro.detalle'),
+            JSON.stringify(contenido), !revisar,
+          ],
         )
         const id = r.rows[0]!.id
 
@@ -240,7 +247,7 @@ export function crearServicioSalud(pool: Pool, orquestador: AgenteOrquestador) {
               JSON.stringify({
                 registroId: id,
                 fuente: `Indicación de salud · ${yo.nombreCorto}`,
-                indicacion: detalle,
+                indicacion: cifrador.cifrar(detalle, 'alerta.indicacion'),
                 ...(e
                   ? { estrategiaId: e.id, estrategia: `${e.titulo} (${DISCIPLINAS[e.disciplina]?.corta ?? e.disciplina}).`, sugerencia: conflicto!.sugerencia }
                   : { sugerencia: 'Revisar si la indicación choca con alguna estrategia activa antes de publicarla a la familia.' }),
@@ -282,7 +289,7 @@ export function crearServicioSalud(pool: Pool, orquestador: AgenteOrquestador) {
           ninoId: x.nino_id,
           inicial: x.inicial,
           tipo: (TIPOS_INDICACION as readonly string[]).includes(x.contenido.tipoIndicacion ?? '') ? x.contenido.tipoIndicacion : 'recomendacion',
-          titulo: x.titulo,
+          titulo: cifrador.descifrar(x.titulo, 'registro.titulo'),
           ...(x.contenido.vigenteDesde ? { vigenteDesde: x.contenido.vigenteDesde } : {}),
           ...(x.contenido.proximoControl ? { proximoControl: x.contenido.proximoControl } : {}),
           estado: x.en_revision ? ('en_revision' as const) : ('vigente' as const),

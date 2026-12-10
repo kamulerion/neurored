@@ -16,6 +16,8 @@
     "db:migrate": "tsx scripts/migrar.ts",
     "db:seed": "tsx scripts/semilla.ts",
     "db:reset": "tsx scripts/migrar.ts --reset && tsx scripts/semilla.ts",
+    "db:cifrar": "tsx scripts/cifrar-existentes.ts",
+    "db:rotar-clave": "tsx scripts/rotar-clave.ts",
     "db:local": "tsx scripts/pg-local.ts"
   },
   "dependencies": {

@@ -11,6 +11,7 @@ import {
   type TipoFuente,
 } from '../agentes/analista.ts'
 import { auditar } from '../auditoria/auditoria.ts'
+import type { Cifrador } from '../cifrado/cifrado.ts'
 import { aDto, fechaHoraLocal, hoyLocal, usuarioPorId } from '../auth/usuarios.ts'
 import type { NinoDto } from '../familia/permisos.ts'
 import {
@@ -144,7 +145,7 @@ export interface ItemRegistro {
   detalle: string
 }
 
-async function lineaDeTiempo(c: Cliente, planId: string): Promise<ItemRegistro[]> {
+async function lineaDeTiempo(c: Cliente, planId: string, cifrador: Cifrador): Promise<ItemRegistro[]> {
   const hogar = await c.query<{ id: string; creado_en: Date; resultado: keyof typeof RESULTADO_TEXTO; observacion: string | null; tarea: string; autor: string }>(
     `SELECT rh.id, rh.creado_en, rh.resultado, rh.observacion, t.titulo AS tarea, u.nombre_corto AS autor
      FROM registro_hogar rh JOIN tarea_hogar t ON t.id = rh.tarea_id JOIN estrategia e ON e.id = t.estrategia_id
@@ -169,11 +170,15 @@ async function lineaDeTiempo(c: Cliente, planId: string): Promise<ItemRegistro[]
       const base = { id: r.id, fecha: ts(r.fecha)!, titulo: r.titulo }
       if (r.tipo === 'sesion') return { ...base, tipo: 'sesion', etiqueta: `Sesión ${corta(r.disciplina)}`.trim(), detalle: firmar(primeraOracion(r.detalle), r.autor) }
       if (r.tipo === 'observacion_escolar') return { ...base, tipo: 'escuela', etiqueta: 'Escuela', detalle: firmar(r.detalle, r.autor) }
+      // Indicación de salud: título y detalle vienen cifrados.
       return {
         ...base,
+        titulo: cifrador.descifrar(r.titulo, 'registro.titulo'),
         tipo: 'salud',
         etiqueta: 'Salud',
-        detalle: r.visible_familia ? firmar(r.detalle, r.autor) : firmar('Visible solo para el equipo hasta su revisión.', r.autor),
+        detalle: r.visible_familia
+          ? firmar(cifrador.descifrar(r.detalle, 'registro.detalle'), r.autor)
+          : firmar('Visible solo para el equipo hasta su revisión.', r.autor),
       }
     }),
   ]
@@ -182,7 +187,7 @@ async function lineaDeTiempo(c: Cliente, planId: string): Promise<ItemRegistro[]
 
 // ---------- Servicio ----------
 
-export function crearServicioTerapeuta(pool: Pool, analista: AgenteAnalista, traductor: AgenteTraductor = traductorSimulado) {
+export function crearServicioTerapeuta(pool: Pool, analista: AgenteAnalista, traductor: AgenteTraductor, cifrador: Cifrador) {
   const como = <T>(actor: Actor, fn: (c: Cliente) => Promise<T>) => comoUsuario(pool, actor.id, fn)
 
   async function docenteConPermiso(c: Cliente, ninoId: string): Promise<{ id: string; nombre: string } | null> {
@@ -382,7 +387,7 @@ export function crearServicioTerapeuta(pool: Pool, analista: AgenteAnalista, tra
              JOIN estrategia e ON e.id = t.estrategia_id WHERE e.plan_id = $1 ORDER BY rh.creado_en DESC LIMIT 1) u ON true`,
           [planId, hoyLocal()],
         )
-        const actividad = await lineaDeTiempo(c, planId)
+        const actividad = await lineaDeTiempo(c, planId, cifrador)
         const ultimoEvento = await c.query<{ fecha: Date | null }>('SELECT max(fecha) AS fecha FROM evento_ficha WHERE plan_id = $1', [planId])
         const fechas = [actividad[0]?.fecha, ts(ultimoEvento.rows[0]?.fecha)].filter((f): f is string => !!f).sort()
         const h = hogar.rows[0]!
@@ -402,7 +407,7 @@ export function crearServicioTerapeuta(pool: Pool, analista: AgenteAnalista, tra
       como(actor, async (c) => {
         await exigirTerapeuta(c, actor, 'terapeuta.registros')
         const { planId, nino } = await planDe(c, actor, ninoId, `registros:${ninoId}`)
-        const items = await lineaDeTiempo(c, planId)
+        const items = await lineaDeTiempo(c, planId, cifrador)
         await c.query(
           `UPDATE registro_hogar SET visto_por_terapeuta = true WHERE NOT visto_por_terapeuta AND tarea_id IN (
              SELECT t.id FROM tarea_hogar t JOIN estrategia e ON e.id = t.estrategia_id WHERE e.plan_id = $1)`,
@@ -526,7 +531,14 @@ export function crearServicioTerapeuta(pool: Pool, analista: AgenteAnalista, tra
           pregunta,
           tipos: datos.fuentes,
           estrategias: estrategias.rows,
-          registros: registros.rows.map((r) => ({ id: r.id, tipo: r.tipo, disciplinaCorta: r.disciplina ? corta(r.disciplina) : null, fecha: ts(r.fecha)!, detalle: r.detalle })),
+          registros: registros.rows.map((r) => ({
+            id: r.id,
+            tipo: r.tipo,
+            disciplinaCorta: r.disciplina ? corta(r.disciplina) : null,
+            fecha: ts(r.fecha)!,
+            // El Analista recibe la indicación de salud descifrada, como el resto de las fuentes autorizadas.
+            detalle: r.tipo === 'indicacion_salud' ? cifrador.descifrar(r.detalle, 'registro.detalle') : r.detalle,
+          })),
           hogar: hogar.rows,
           hayDocente: !!(await docenteConPermiso(c, ninoId)),
         }
@@ -782,7 +794,7 @@ export function crearServicioTerapeuta(pool: Pool, analista: AgenteAnalista, tra
            WHERE a.revisada_en IS NULL OR a.revisada_en > now() - interval '30 days'
            ORDER BY a.urgente DESC, a.creada_en DESC`,
         )
-        const filas = r.rows.map((a) => ({ ...alertaDto(a), inicial: a.inicial }))
+        const filas = r.rows.map((a) => ({ ...alertaDto(a, cifrador), inicial: a.inicial }))
         return {
           abiertas: filas.filter((a) => !a.revisada),
           revisadas: filas.filter((a) => a.revisada).sort((a, b) => (b.revisadaEn ?? '').localeCompare(a.revisadaEn ?? '')),
@@ -805,7 +817,7 @@ export function crearServicioTerapeuta(pool: Pool, analista: AgenteAnalista, tra
           const u = await cuidadoraDe(c, nino.id)
           if (u) contacto = compacto({ nombre: u.nombre, email: u.email, telefono: u.telefono ?? undefined })
         }
-        return { alerta: alertaDto(a), nino, contacto }
+        return { alerta: alertaDto(a, cifrador), nino, contacto }
       }),
 
     /** C18: "Ajustar estrategia", "No hay conflicto: publicar a la familia" o marcar como revisada. */

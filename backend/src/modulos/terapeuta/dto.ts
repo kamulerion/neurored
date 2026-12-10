@@ -1,3 +1,4 @@
+import type { Cifrador } from '../cifrado/cifrado.ts'
 import { fechaHoraLocal } from '../auth/usuarios.ts'
 import type { NinoDto } from '../familia/permisos.ts'
 
@@ -175,7 +176,12 @@ export interface FilaAlerta {
   conflicto: Record<string, unknown> | null
 }
 
-export function alertaDto(f: FilaAlerta) {
+/** Alerta para la terapeuta. La copia de la indicación de salud que trae un conflicto viene cifrada. */
+export function alertaDto(f: FilaAlerta, cifrador: Cifrador) {
+  const conflicto =
+    f.conflicto && typeof f.conflicto.indicacion === 'string'
+      ? { ...f.conflicto, indicacion: cifrador.descifrar(f.conflicto.indicacion, 'alerta.indicacion') }
+      : f.conflicto
   return compacto({
     id: f.id,
     ninoId: f.nino_id,
@@ -187,7 +193,7 @@ export function alertaDto(f: FilaAlerta) {
     revisada: !!f.revisada_en,
     revisadaEn: ts(f.revisada_en),
     resolucion: f.resolucion,
-    conflicto: f.conflicto,
+    conflicto,
   })
 }
 
