@@ -110,3 +110,34 @@ describe('esquema del registro de tarea', () => {
     expect(registroTareaSchema.safeParse({ resultado: 'funciono', observacion: 'a'.repeat(281) }).success).toBe(false)
   })
 })
+
+describe('Agente Acompañante de la demo (HU05)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    reiniciarDatos()
+    entrarComo('u-cuidadora-marcela')
+  })
+  afterEach(() => vi.useRealTimers())
+
+  async function esperar<T>(p: Promise<T>): Promise<T> {
+    p.catch(() => {})
+    await vi.runAllTimersAsync()
+    return p
+  }
+
+  it('responde con la tarea, deriva lo clínico y lo urgente tiene respuesta fija', async () => {
+    const r = await esperar(familia.preguntarAcompanante('t-pausa', '¿Qué hago si no quiere hacerla?'))
+    expect(r.derivar).toBe('no')
+    expect(r.respuesta).toContain('primer paso')
+    expect((await esperar(familia.preguntarAcompanante('t-pausa', '¿Le doy el remedio antes?'))).derivar).toBe('terapeuta')
+    const u = await esperar(familia.preguntarAcompanante('t-pausa', 'Se golpea cuando lo intento'))
+    expect(u.derivar).toBe('urgente')
+    expect(u.respuesta).toContain('131')
+  })
+
+  it('valida la pregunta y la tarea', async () => {
+    await expect(esperar(familia.preguntarAcompanante('t-pausa', 'ab'))).rejects.toThrow()
+    await expect(esperar(familia.preguntarAcompanante('t-pausa', 'x'.repeat(301)))).rejects.toThrow()
+    await expect(esperar(familia.preguntarAcompanante('no-existe', '¿Cómo la hago?'))).rejects.toMatchObject({ message: 'sin_permiso' })
+  })
+})

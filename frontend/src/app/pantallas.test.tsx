@@ -102,6 +102,30 @@ describe('encuesta breve de la familia', () => {
   })
 })
 
+describe('Agente Acompañante en la tarea (HU05)', () => {
+  it('responde una pregunta frecuente y ofrece enviar a la terapeuta lo que no le corresponde', async () => {
+    const { container } = montar('/familia/tareas/t-pausa', 'u-cuidadora-marcela')
+    const sugerencia = await screen.findByRole('button', { name: '¿Qué hago si no quiere hacerla?' }, { timeout: 3000 })
+    fireEvent.click(sugerencia)
+    expect(await screen.findByText(/primer paso/, {}, { timeout: 3000 })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Enviar mi pregunta/ })).toBeNull()
+
+    fireEvent.change(screen.getByLabelText('Su pregunta'), { target: { value: '¿Le doy el remedio antes de la pausa?' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Preguntar' }))
+    const enviar = await screen.findByRole('button', { name: /Enviar mi pregunta a/ }, { timeout: 3000 })
+    fireEvent.click(enviar)
+    expect(await screen.findByText(/Su pregunta llegó a/, {}, { timeout: 3000 })).toBeInTheDocument()
+    expect(await violaciones(container)).toEqual([])
+  })
+
+  it('una pregunta de riesgo lleva a "Necesito ayuda ahora"', async () => {
+    montar('/familia/tareas/t-pausa', 'u-cuidadora-marcela')
+    fireEvent.change(await screen.findByLabelText('Su pregunta', {}, { timeout: 3000 }), { target: { value: 'Se golpea la cabeza' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Preguntar' }))
+    expect(await screen.findByRole('link', { name: 'Necesito ayuda ahora' }, { timeout: 3000 })).toHaveAttribute('href', '/familia/ayuda/ahora')
+  })
+})
+
 describe('cierre de sesión por inactividad (RNF02)', () => {
   beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true }))
   afterEach(() => vi.useRealTimers())

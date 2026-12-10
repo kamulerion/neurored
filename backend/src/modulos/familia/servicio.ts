@@ -1,6 +1,16 @@
 import { comoUsuario, ConfirmarYLanzar, type Cliente, type Pool } from '../../db.ts'
 import { ApiError } from '../../errores.ts'
 import { exigirAccesoNino, registrarDenegacion, type Actor } from '../acceso/repositorio.ts'
+import {
+  MAX_PREGUNTA,
+  MIN_PREGUNTA,
+  respuestaFija,
+  riesgo,
+  SIN_AGENTE,
+  type AgenteAcompanante,
+  type EntradaAcompanante,
+  type RespuestaAcompanante,
+} from '../agentes/acompanante.ts'
 import { auditar } from '../auditoria/auditoria.ts'
 import { aDto, hoyLocal, usuarioPorId, type UsuarioDto } from '../auth/usuarios.ts'
 import { COLS_TRADUCCION, compacto, DISCIPLINAS, traduccionDto, ts, type FilaTraduccion } from '../terapeuta/dto.ts'
@@ -172,7 +182,7 @@ interface Contexto {
   parentesco: string | null
 }
 
-export function crearServicioFamilia(pool: Pool) {
+export function crearServicioFamilia(pool: Pool, acompanante: AgenteAcompanante) {
   const como = <T>(actor: Actor, fn: (c: Cliente) => Promise<T>) => comoUsuario(pool, actor.id, fn)
 
   /** Niño o niña de la persona cuidadora (en el MVP, uno por cuenta). Otro rol o sin vínculo: "sin permiso", auditado. */
@@ -439,6 +449,62 @@ export function crearServicioFamilia(pool: Pool) {
           proximaSesion: (await proximaSesion(c, ctx.planId, ctx.nino.id))?.inicio ?? null,
         }
       }),
+
+    /**
+     * Agente Acompañante (HU05): responde una duda práctica sobre una tarea activa. La pregunta y la
+     * respuesta no se guardan; en la auditoría solo queda cómo terminó (derivar y origen). Si la duda
+     * es de riesgo o clínica, la responde una regla fija sin consultar al agente; si el agente no
+     * responde, se ofrece enviarla a la terapeuta.
+     */
+    preguntarAcompanante: async (actor: Actor, id: string, pregunta: string): Promise<RespuestaAcompanante> => {
+      const texto = pregunta.trim()
+      if (texto.length < MIN_PREGUNTA || texto.length > MAX_PREGUNTA) throw invalido('pregunta')
+      const { entrada, ninoId } = await como(actor, async (c) => {
+        const ctx = await contexto(c, actor, 'familia.acompanante')
+        const t = await tareaPropia(c, actor, ctx, id)
+        if (!t.activa) throw invalido('tarea_terminada')
+        const hoy = hoyLocal()
+        const res = await c.query<{ fecha: string; resultado: Resultado }>(
+          `SELECT to_char(fecha, 'YYYY-MM-DD') AS fecha, resultado FROM registro_hogar
+           WHERE tarea_id = $1 AND fecha BETWEEN $2 AND $3 ORDER BY fecha DESC LIMIT 14`,
+          [id, sumarDias(hoy, -13), hoy],
+        )
+        const p = await c.query<{ nivel: PerfilLectura['nivel']; con_ejemplos: boolean; paso_a_paso: boolean }>(
+          'SELECT nivel, con_ejemplos, paso_a_paso FROM perfil_lectura WHERE usuario_id = $1',
+          [actor.id],
+        )
+        const perfil = p.rows[0]
+          ? { nivel: p.rows[0].nivel, conEjemplos: p.rows[0].con_ejemplos, pasoAPaso: p.rows[0].paso_a_paso }
+          : { nivel: PERFIL_INICIAL.nivel, conEjemplos: PERFIL_INICIAL.conEjemplos, pasoAPaso: PERFIL_INICIAL.pasoAPaso }
+        const entrada: EntradaAcompanante = {
+          nino: { inicial: ctx.nino.inicial, edad: ctx.nino.edad },
+          tarea: { titulo: t.titulo, momento: t.momento, proposito: t.proposito, duracionMin: t.duracion_min, materiales: t.materiales, pasos: t.pasos },
+          resultados: res.rows,
+          perfil,
+          pregunta: texto,
+        }
+        return { entrada, ninoId: ctx.nino.id }
+      })
+
+      // Fuera de la transacción: el agente puede tardar unos segundos.
+      const tipo = riesgo(texto)
+      let origen: 'regla' | 'agente' | 'sin_agente' = 'regla'
+      let r: RespuestaAcompanante
+      if (tipo) r = respuestaFija(entrada.nino.inicial, tipo)
+      else {
+        try {
+          r = await acompanante.responder(entrada)
+          origen = 'agente'
+        } catch {
+          r = SIN_AGENTE
+          origen = 'sin_agente'
+        }
+      }
+      await como(actor, (c) =>
+        auditar(c, { actorId: actor.id, accion: 'familia.acompanante', ninoId, recurso: `tarea_hogar:${id}`, detalle: { derivar: r.derivar, origen } }),
+      )
+      return r
+    },
 
     // ---------- Informes en lenguaje claro (B10–B12) ----------
 

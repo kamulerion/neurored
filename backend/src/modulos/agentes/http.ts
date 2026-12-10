@@ -1,4 +1,5 @@
 import { ApiError } from '../../errores.ts'
+import { MAX_RESPUESTA, type AgenteAcompanante, type EntradaAcompanante, type RespuestaAcompanante } from './acompanante.ts'
 import type { AgenteAnalista, AgenteTraductor, BorradorPropuesta, BorradorFamilia, EntradaAnalista, EntradaTraductor } from './analista.ts'
 import { MAX_SUGERENCIA, type AgenteOrquestador, type ConflictoDetectado, type EntradaOrquestador } from './orquestador.ts'
 
@@ -19,18 +20,23 @@ export interface OpcionesAgentesHttp {
 
 const noDisponible = (motivo: string) => new ApiError('desconocido', { motivo })
 
-export function crearAgentesHttp(o: OpcionesAgentesHttp): { analista: AgenteAnalista; traductor: AgenteTraductor; orquestador: AgenteOrquestador } {
+export function crearAgentesHttp(o: OpcionesAgentesHttp): {
+  analista: AgenteAnalista
+  traductor: AgenteTraductor
+  orquestador: AgenteOrquestador
+  acompanante: AgenteAcompanante
+} {
   const base = o.url.replace(/\/+$/, '')
   const f = o.fetch ?? fetch
 
-  async function llamar<T>(ruta: string, cuerpo: unknown): Promise<T> {
+  async function llamar<T>(ruta: string, cuerpo: unknown, esperaMs = o.esperaMs ?? 120_000): Promise<T> {
     let r: Response
     try {
       r = await f(`${base}${ruta}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${o.clave}` },
         body: JSON.stringify(cuerpo),
-        signal: AbortSignal.timeout(o.esperaMs ?? 120_000),
+        signal: AbortSignal.timeout(Math.min(esperaMs, o.esperaMs ?? esperaMs)),
         redirect: 'error',
       })
     } catch {
@@ -73,6 +79,17 @@ export function crearAgentesHttp(o: OpcionesAgentesHttp): { analista: AgenteAnal
           typeof k.sugerencia === 'string' && k.sugerencia.trim() && k.sugerencia.length <= MAX_SUGERENCIA
         if (!ok) throw noDisponible('agentes_respuesta_invalida')
         return { estrategiaId: k.estrategiaId, sugerencia: k.sugerencia.trim() }
+      },
+    },
+    acompanante: {
+      async responder(entrada: EntradaAcompanante) {
+        // La familia espera la respuesta en pantalla: menos tiempo que una propuesta.
+        const r = await llamar<RespuestaAcompanante>('/acompanante/responder', entrada, 30_000)
+        const ok =
+          r && typeof r.respuesta === 'string' && r.respuesta.trim() && r.respuesta.length <= MAX_RESPUESTA &&
+          ['no', 'terapeuta', 'urgente'].includes(r.derivar)
+        if (!ok) throw noDisponible('agentes_respuesta_invalida')
+        return { respuesta: r.respuesta.trim(), derivar: r.derivar }
       },
     },
   }

@@ -16,6 +16,7 @@ import type {
   Usuario,
 } from '../types'
 import { ahoraISO, diaSemana, diasEntre, hoyISO } from '@/lib/fechas'
+import { MAX_PREGUNTA_ACOMPANANTE, MIN_PREGUNTA_ACOMPANANTE, responderSimulado, type RespuestaAcompanante } from './acompanante'
 import { exigirConexion, ninoDeFamilia, usuarioActual } from './sesion'
 import { escribir, latencia, leer } from './store'
 
@@ -237,6 +238,20 @@ export async function registrarTarea(
     terapeuta: nombreUsuario(t.aprobadaPor).split(' ')[0],
     proximaSesion: proximaSesion(nino.id)?.inicio ?? null,
   })
+}
+
+/**
+ * Agente Acompañante (HU05): duda práctica sobre una tarea activa. No se guarda la conversación.
+ * En la demo responde la versión simulada (las mismas reglas que el backend).
+ */
+export async function preguntarAcompanante(id: string, pregunta: string): Promise<RespuestaAcompanante> {
+  const { nino } = contexto()
+  const t = tareaDeFamilia(id, nino.id)
+  exigirConexion()
+  const texto = pregunta.trim()
+  if (texto.length < MIN_PREGUNTA_ACOMPANANTE || texto.length > MAX_PREGUNTA_ACOMPANANTE) throw new ApiError('desconocido', 'Pregunta inválida')
+  if (!t.activa) throw new ApiError('desconocido', 'Tarea terminada')
+  return latencia(responderSimulado(nino.inicial, t, texto), 900)
 }
 
 // ---------- Informes en lenguaje claro (B10–B12) ----------

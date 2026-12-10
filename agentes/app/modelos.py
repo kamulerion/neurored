@@ -152,3 +152,49 @@ class Conflicto(Modelo):
 class RespuestaOrquestador(Modelo):
     # null: la indicación no choca con ninguna estrategia activa.
     conflicto: Conflicto | None
+
+
+# ---------- Agente Acompañante (HU05: guía la aplicación de la tarea en casa) ----------
+
+Resultado = Literal["funciono", "no_funciono", "no_pude"]
+Derivar = Literal["no", "terapeuta", "urgente"]
+
+
+class TareaAprobada(Modelo):
+    titulo: Corto
+    momento: Corto
+    proposito: Annotated[str, Field(min_length=1, max_length=600)]
+    duracion_min: Annotated[int, Field(ge=1, le=15)]
+    materiales: Annotated[list[Corto], Field(max_length=10)]
+    pasos: Annotated[list[Annotated[str, Field(min_length=1, max_length=400)]], Field(min_length=1, max_length=8)]
+
+
+class ResultadoCasa(Modelo):
+    fecha: FechaIso
+    resultado: Resultado
+
+
+class PerfilFamilia(Modelo):
+    nivel: Literal["basico", "intermedio", "detallado"]
+    con_ejemplos: bool
+    paso_a_paso: bool
+
+
+class NinoAcompanante(Modelo):
+    inicial: Annotated[str, Field(min_length=1, max_length=4)]
+    edad: Annotated[int, Field(ge=0, le=18)]
+
+
+class EntradaAcompanante(Modelo):
+    nino: NinoAcompanante
+    tarea: TareaAprobada
+    # Solo el resultado de cada día (nunca lo que escribió la familia), lo más reciente primero.
+    resultados: Annotated[list[ResultadoCasa], Field(max_length=14)]
+    perfil: PerfilFamilia
+    pregunta: Annotated[str, Field(min_length=3, max_length=300)]
+
+
+class RespuestaAcompanante(Modelo):
+    respuesta: Annotated[str, Field(min_length=1, max_length=800)]
+    # "terapeuta": conviene que la terapeuta la vea; "urgente": pedir ayuda ahora.
+    derivar: Derivar

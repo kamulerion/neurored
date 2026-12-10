@@ -36,6 +36,7 @@ import {
 } from './modulos/docente/servicio.ts'
 import { orquestadorSimulado, type AgenteOrquestador } from './modulos/agentes/orquestador.ts'
 import { CLAVE_DESARROLLO, crearCifrador, listaClaves } from './modulos/cifrado/cifrado.ts'
+import { acompananteSimulado, MAX_PREGUNTA as MAX_PREGUNTA_FAMILIA, type AgenteAcompanante } from './modulos/agentes/acompanante.ts'
 import { crearServicioSalud, MAX_INDICACION, PERIODOS, TIPOS_INDICACION } from './modulos/salud/servicio.ts'
 import { crearServicioTerapeuta, MAX_PREGUNTA, MAX_RESPUESTA_SESION, MOTIVOS_RECHAZO, type MotivoRechazo } from './modulos/terapeuta/servicio.ts'
 
@@ -103,6 +104,7 @@ const cuerpoOpinion = z.object({ opinion: z.enum(OPINIONES) })
 const cuerpoDuda = z.object({ tema: z.enum(TEMAS_DUDA), texto: z.string().trim().min(1).max(MAX_DUDA) })
 const puntaje = z.number().int().min(1).max(5)
 const cuerpoEncuesta = z.object({ comprension: puntaje, carga: puntaje })
+const cuerpoPregunta = z.object({ pregunta: z.string().max(MAX_PREGUNTA_FAMILIA) })
 const cuerpoPerfilLectura = z.object({
   nivel: z.enum(NIVELES),
   conEjemplos: z.boolean(),
@@ -132,6 +134,8 @@ export interface OpcionesApp {
   traductor?: AgenteTraductor
   /** Agente Orquestador; por omisión, el simulado. */
   orquestador?: AgenteOrquestador
+  /** Agente Acompañante; por omisión, el simulado. */
+  acompanante?: AgenteAcompanante
   /** Correo saliente; por omisión, según CORREO_MODO (consola fuera de producción). */
   correo?: Correo
 }
@@ -177,7 +181,7 @@ export function construirApp(
   const cuentas = crearServicioCuenta(pool, config.JWT_SECRETO, correo, (config.APP_URL ?? config.FRONTEND_ORIGEN).replace(/\/$/, ''))
   const admin = crearServicioAdmin(pool, cuentas)
   const permisos = crearServicioPermisos(pool)
-  const familia = crearServicioFamilia(pool)
+  const familia = crearServicioFamilia(pool, opciones.acompanante ?? acompananteSimulado)
   const docente = crearServicioDocente(pool)
   if (config.PRODUCCION && !config.CLAVE_CIFRADO) throw new Error('En producción CLAVE_CIFRADO es obligatoria')
   const cifrador = crearCifrador(config.CLAVE_CIFRADO ?? CLAVE_DESARROLLO, listaClaves(config.CLAVES_CIFRADO_ANTERIORES))
@@ -330,6 +334,10 @@ export function construirApp(
     privado.get(`${F}/tareas/:id`, async (req) => familia.tarea(req.actor!, idU(req)))
     privado.post(`${F}/tareas/:id/registros`, async (req, reply) =>
       reply.status(201).send(await familia.registrarTarea(req.actor!, idU(req), cuerpoRegistroTarea.parse(req.body))),
+    )
+    // HU05 · Agente Acompañante: cada pregunta llama a un modelo de lenguaje, así que tiene su propio límite.
+    privado.post(`${F}/tareas/:id/acompanante`, { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) =>
+      familia.preguntarAcompanante(req.actor!, idU(req), cuerpoPregunta.parse(req.body).pregunta),
     )
     privado.get(`${F}/informes/:id`, async (req) => familia.informe(req.actor!, idU(req)))
     privado.get(`${F}/glosario`, async (req) => familia.glosario(req.actor!))

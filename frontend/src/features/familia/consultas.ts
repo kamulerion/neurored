@@ -37,6 +37,8 @@ function useCambio<A, R>(fn: (a: A) => Promise<R>) {
 
 export const useRegistrarTarea = (id: string) =>
   useCambio((d: { resultado: ResultadoTarea; observacion?: string }) => api.familia.registrarTarea(id, d))
+/** Pregunta al Agente Acompañante (HU05). No cambia nada guardado: no refresca otras consultas. */
+export const usePreguntarAcompanante = (id: string) => useMutation({ mutationFn: (pregunta: string) => api.familia.preguntarAcompanante(id, pregunta) })
 export const useGuardarTermino = () => useCambio((id: string) => api.familia.guardarTermino(id))
 export const useOpinarCapsula = (id: string) => useCambio((o: OpinionCapsula) => api.familia.opinarCapsula(id, o))
 export const useEnviarDuda = () => useCambio((d: { tema: TemaDuda; texto: string }) => api.familia.enviarDuda(d))

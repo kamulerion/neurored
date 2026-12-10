@@ -289,3 +289,93 @@ def test_orquestador_no_llama_al_modelo_para_un_control():
     control = {**ENTRADA_ORQ, "indicacion": {"tipo": "control", "detalle": "Control en enero."}}
     assert cliente(p).post("/orquestador/revisar", json=control, headers=AUT).json() == {"conflicto": None}
     assert p.llamadas == []
+
+
+# ---------- Agente Acompañante (HU05) ----------
+
+ENTRADA_ACO = {
+    "nino": {"inicial": "T.", "edad": 7},
+    "tarea": {
+        "titulo": "Pausa de movimiento",
+        "momento": "antes de las tareas del colegio",
+        "proposito": "Llegar más tranquilo a sentarse.",
+        "duracionMin": 5,
+        "materiales": ["cojín"],
+        "pasos": ["Saltar 10 veces sobre el cojín.", "Respirar hondo 3 veces."],
+    },
+    "resultados": [{"fecha": "2026-12-04", "resultado": "funciono"}, {"fecha": "2026-12-03", "resultado": "no_pude"}],
+    "perfil": {"nivel": "basico", "conEjemplos": True, "pasoAPaso": True},
+    "pregunta": "¿Qué hago si no quiere saltar?",
+}
+
+
+def aco(pregunta: str, proveedor=None):
+    return cliente(proveedor).post("/acompanante/responder", json={**ENTRADA_ACO, "pregunta": pregunta}, headers=AUT)
+
+
+def test_acompanante_simulado_responde_con_la_tarea():
+    r = aco("¿Qué hago si no quiere saltar?")
+    assert r.status_code == 200
+    assert r.json()["derivar"] == "no"
+    assert "Saltar 10 veces" in r.json()["respuesta"]
+    assert "cojín" in aco("No tengo el material, ¿con qué lo reemplazo?").json()["respuesta"]
+    assert "5 minutos" in aco("¿Cuánto tiempo dura?").json()["respuesta"]
+    otra = aco("¿Puede hacerlo con su hermano?").json()
+    assert otra["derivar"] == "terapeuta"
+
+
+@pytest.mark.parametrize(
+    ("pregunta", "derivar"),
+    [
+        ("Se golpea la cabeza cuando lo intento", "urgente"),
+        ("Tuvo una convulsión", "urgente"),
+        ("¿Le puedo dar el remedio antes de la tarea?", "terapeuta"),
+        ("¿Esto es por su diagnóstico?", "terapeuta"),
+    ],
+)
+def test_acompanante_riesgo_no_consulta_al_modelo(pregunta, derivar):
+    p = ProveedorFalso({"respuesta": "no debería usarse", "derivar": "no"})
+    r = aco(pregunta, p).json()
+    assert r["derivar"] == derivar
+    assert "no debería usarse" not in r["respuesta"]
+    assert p.llamadas == []
+    if derivar == "urgente":
+        assert "131" in r["respuesta"] and "Necesito ayuda ahora" in r["respuesta"]
+
+
+def test_acompanante_con_modelo_pide_esquema_y_estilo_del_perfil():
+    p = ProveedorFalso({"respuesta": "  Haga solo el primer paso hoy.  ", "derivar": "no"})
+    r = aco("¿Qué hago si no quiere saltar?", p)
+    assert r.json() == {"respuesta": "Haga solo el primer paso hoy.", "derivar": "no"}
+    llamada = p.llamadas[0]
+    assert llamada["esquema"]["properties"]["derivar"]["enum"] == ["no", "terapeuta", "urgente"]
+    assert llamada["esfuerzo"] == "low"
+    assert "Máximo 60 palabras" in llamada["usuario"] and "ejemplo" in llamada["usuario"]
+    assert "<pregunta>¿Qué hago si no quiere saltar?</pregunta>" in llamada["usuario"]
+
+
+def test_acompanante_nunca_entrega_dosis_ni_su_propio_texto_de_urgencia():
+    p = ProveedorFalso({"respuesta": "Dele 5 mg antes de saltar.", "derivar": "no"})
+    r = aco("¿Qué hago si no quiere saltar?", p).json()
+    assert "mg" not in r["respuesta"] and r["derivar"] == "terapeuta"
+    u = ProveedorFalso({"respuesta": "Texto inventado.", "derivar": "urgente"})
+    r = aco("Está muy alterado y no para", u).json()
+    assert r["derivar"] == "urgente" and "Texto inventado" not in r["respuesta"]
+
+
+@pytest.mark.parametrize(
+    "datos",
+    [{"respuesta": "", "derivar": "no"}, {"respuesta": "x" * 801, "derivar": "no"}, {"respuesta": "Bien.", "derivar": "tal vez"}, {"respuesta": "Bien."}],
+)
+def test_acompanante_salida_invalida_no_llega_al_backend(datos):
+    assert aco("¿Qué hago si no quiere saltar?", ProveedorFalso(datos)).status_code == 502
+
+
+def test_acompanante_rechaza_datos_de_mas_o_tareas_largas():
+    c = cliente()
+    extra = {**ENTRADA_ACO, "nombre": "Tomás"}
+    assert c.post("/acompanante/responder", json=extra, headers=AUT).status_code == 400
+    larga = {**ENTRADA_ACO, "tarea": {**ENTRADA_ACO["tarea"], "duracionMin": 30}}
+    assert c.post("/acompanante/responder", json=larga, headers=AUT).status_code == 400
+    assert c.post("/acompanante/responder", json={**ENTRADA_ACO, "pregunta": "x" * 301}, headers=AUT).status_code == 400
+    assert c.post("/acompanante/responder", json=ENTRADA_ACO).status_code == 401

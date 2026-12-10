@@ -52,6 +52,8 @@ export const api: Api = usarMocks ? mocks : http
 
 export type * from './mock/familia'
 export { LIMITE_TAREAS_SEMANA, MAX_DUDA, MAX_OBSERVACION } from './mock/familia'
+export { MAX_PREGUNTA_ACOMPANANTE, MIN_PREGUNTA_ACOMPANANTE } from './mock/acompanante'
+export type { DerivarAcompanante, RespuestaAcompanante } from './mock/acompanante'
 export type {
   AccionAlerta,
   DatosSesion,

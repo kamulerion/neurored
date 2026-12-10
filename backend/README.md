@@ -70,6 +70,7 @@ Los mismos del frontend (`marcela@`, `daniela@`, `rodrigo@`, `soto@`, `admin@neu
 | `GET /api/yo` | Con sesión | Usuario actual (misma forma que `Usuario` del frontend) |
 | `GET /api/familia/inicio` | Cuidador | Tarea de hoy, informe nuevo, próxima sesión, cápsula recomendada y si toca la encuesta breve (B01) |
 | `GET /api/familia/tareas` · `GET …/:id` | Cuidador | Tareas de la semana y anteriores; detalle con pasos y términos (B02, B09) |
+| `POST /api/familia/tareas/:id/acompanante` | Cuidador | Agente Acompañante (HU05): `{ pregunta }` (3–300) → `{ respuesta, derivar: no \| terapeuta \| urgente }` sobre una tarea activa. Al agente le llegan la tarea, la inicial y edad, los resultados de 14 días (sin lo que escribió la familia) y el perfil de lectura. Las preguntas de riesgo o clínicas tienen respuesta fija sin consultar al agente; si el agente falla, se ofrece enviar la pregunta a la terapeuta. No se guarda la conversación: la auditoría registra solo `derivar` y el origen. Límite: 10 por minuto |
 | `POST /api/familia/tareas/:id/registros` | Cuidador | Cómo le fue (hasta 6 días atrás; se corrige el propio; si ya registró otra persona ese día, `409`) (B03–B05) |
 | `GET /api/familia/informes/:id` | Cuidador | Informe aprobado por la terapeuta; abrirlo lo marca como leído (B06–B08) |
 | `GET /api/familia/glosario` · `GET …/:id` · `POST …/:id/guardar` | Cuidador | Glosario en palabras simples (B10–B11) |

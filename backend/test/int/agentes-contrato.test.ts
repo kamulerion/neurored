@@ -112,6 +112,30 @@ describe.skipIf(!existsSync(PYTHON))('contrato con el servicio de agentes en Pyt
     expect(await orquestador.revisar({ indicacion: { tipo: 'control', detalle: 'Control en enero.' }, estrategias })).toBeNull()
   })
 
+  it('el Acompañante en Python responde a la familia; si no responde, se ofrece la terapeuta', async () => {
+    const r = await app.inject({ method: 'POST', url: '/api/auth/ingresar', payload: { email: 'marcela@neurored.test', clave: CLAVE_DEMO }, headers: { origin: ORIGEN } })
+    const marcela = r.json().accessToken as string
+    const preguntar = (a: typeof app, pregunta: string) =>
+      a.inject({
+        method: 'POST',
+        url: `/api/familia/tareas/${s.terapeuta['t-pausa']}/acompanante`,
+        payload: { pregunta },
+        headers: { authorization: `Bearer ${marcela}`, origin: ORIGEN },
+      })
+    const ok = await preguntar(app, '¿Cuánto dura la pausa?')
+    expect(ok.statusCode, ok.body).toBe(200)
+    expect(ok.json()).toMatchObject({ derivar: 'no', respuesta: expect.stringMatching(/^Dura \d+ minutos/) })
+
+    const mal = construirApp({ JWT_SECRETO: 'prueba-'.repeat(8), FRONTEND_ORIGEN: ORIGEN, PRODUCCION: false }, pool, {
+      ...crearAgentesHttp({ url: `http://127.0.0.1:${PUERTO}`, clave: 'otra-clave-'.repeat(4) }),
+    })
+    try {
+      expect((await preguntar(mal, '¿Cuánto dura la pausa?')).json()).toMatchObject({ derivar: 'terapeuta' })
+    } finally {
+      await mal.close()
+    }
+  })
+
   it('con la clave equivocada el servicio no responde y la terapeuta recibe un error genérico', async () => {
     const mal = construirApp({ JWT_SECRETO: 'prueba-'.repeat(8), FRONTEND_ORIGEN: ORIGEN, PRODUCCION: false }, pool, {
       ...crearAgentesHttp({ url: `http://127.0.0.1:${PUERTO}`, clave: 'otra-clave-'.repeat(4) }),

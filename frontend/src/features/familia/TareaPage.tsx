@@ -13,6 +13,7 @@ import { TextArea } from '@/components/ui/TextField'
 import { useUsuario } from '@/features/auth/useAuth'
 import { cx } from '@/lib/cx'
 import { fmtCorto, fmtDiaLargo, hoyISO } from '@/lib/fechas'
+import { Acompanante } from './Acompanante'
 import { EncabezadoFamilia, ErrorCarga, TerminoBoton, COLUMNA_ANGOSTA } from './comunes'
 import { useRegistrarTarea, useTarea } from './consultas'
 import { registroTareaSchema } from './esquemas'
@@ -95,6 +96,8 @@ export function TareaPage() {
           {(data.esDeHoy || data.registroHoy) && (
             <Registro data={data} paso={paso} setPaso={setPaso} />
           )}
+
+          {data.tarea.activa && paso.tipo === 'elegir' && <Acompanante tarea={data.tarea} terapeuta={data.aprobadaPor} />}
         </>
       )}
     </div>

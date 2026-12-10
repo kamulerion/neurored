@@ -14,9 +14,19 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from .acompanante import responder_con_modelo, responder_simulado
 from .analista import proponer_con_modelo, proponer_simulado
 from .config import Config, leer_config
-from .modelos import EntradaAnalista, EntradaOrquestador, EntradaTraductor, RespuestaAnalista, RespuestaOrquestador, RespuestaTraductor
+from .modelos import (
+    EntradaAcompanante,
+    EntradaAnalista,
+    EntradaOrquestador,
+    EntradaTraductor,
+    RespuestaAcompanante,
+    RespuestaAnalista,
+    RespuestaOrquestador,
+    RespuestaTraductor,
+)
 from .orquestador import revisar_con_modelo, revisar_simulado
 from .proveedor import ErrorAgente, Proveedor, ProveedorAnthropic
 from .traductor import otra_version_con_modelo, otra_version_simulada
@@ -85,6 +95,12 @@ def crear_app(config: Config, proveedor: Proveedor | None = None) -> FastAPI:
         if proveedor is None:
             return RespuestaOrquestador(conflicto=revisar_simulado(entrada))
         return RespuestaOrquestador(conflicto=await revisar_con_modelo(entrada, proveedor, config.esfuerzo_orquestador))
+
+    @app.post("/acompanante/responder", dependencies=[Depends(exigir_clave)], response_model=RespuestaAcompanante)
+    async def acompanar(entrada: EntradaAcompanante) -> RespuestaAcompanante:
+        if proveedor is None:
+            return responder_simulado(entrada)
+        return await responder_con_modelo(entrada, proveedor, config.esfuerzo_acompanante)
 
     return app
 

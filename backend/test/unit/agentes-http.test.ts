@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { crearAgentesHttp } from '../../src/modulos/agentes/http.ts'
 import { primeraOracion, type EntradaAnalista } from '../../src/modulos/agentes/analista.ts'
+import { acompananteSimulado, respuestaFija, riesgo, type EntradaAcompanante } from '../../src/modulos/agentes/acompanante.ts'
 
 const ENTRADA: EntradaAnalista = {
   nino: { inicial: 'T.' },
@@ -79,5 +80,37 @@ describe('primeraOracion', () => {
     expect(primeraOracion('T. se calma cuando se mueve. Lo vimos tres veces.')).toBe('T. se calma cuando se mueve.')
     expect(primeraOracion('Mejor regulación. Dos.')).toBe('Mejor regulación.')
     expect(primeraOracion('Sin punto final')).toBe('Sin punto final')
+  })
+})
+
+describe('Acompañante', () => {
+  const entrada: EntradaAcompanante = {
+    nino: { inicial: 'T.', edad: 7 },
+    tarea: { titulo: 'Pausa', momento: 'antes de las tareas', proposito: 'Llegar tranquilo.', duracionMin: 5, materiales: [], pasos: ['Saltar 10 veces.'] },
+    resultados: [],
+    perfil: { nivel: 'basico', conEjemplos: true, pasoAPaso: true },
+    pregunta: '¿Qué hago si no quiere?',
+  }
+  const con = (cuerpo: unknown) => crearAgentesHttp({ url: 'http://x', clave: 'k'.repeat(32), fetch: fetchFalso(() => Response.json(cuerpo)).f }).acompanante
+
+  it('por HTTP acepta solo una respuesta con texto y una derivación conocida', async () => {
+    expect(await con({ respuesta: ' Haga solo el primer paso. ', derivar: 'no' }).responder(entrada)).toEqual({ respuesta: 'Haga solo el primer paso.', derivar: 'no' })
+    for (const malo of [{ respuesta: ' ', derivar: 'no' }, { respuesta: 'x'.repeat(801), derivar: 'no' }, { respuesta: 'Bien.', derivar: 'quizas' }, { otro: 1 }])
+      await expect(con(malo).responder(entrada)).rejects.toMatchObject({ codigo: 'desconocido' })
+  })
+
+  it('las preguntas de riesgo o clínicas tienen respuesta fija', () => {
+    expect(riesgo('Se golpea la cabeza')).toBe('urgente')
+    expect(riesgo('¿Le doy el remedio antes?')).toBe('clinico')
+    expect(riesgo('¿Qué hago si no quiere?')).toBeNull()
+    expect(respuestaFija('T.', 'urgente')).toMatchObject({ derivar: 'urgente', respuesta: expect.stringContaining('131') })
+    expect(respuestaFija('T.', 'clinico').derivar).toBe('terapeuta')
+  })
+
+  it('el simulado responde con la tarea y deriva lo que no sabe', async () => {
+    expect(await acompananteSimulado.responder(entrada)).toMatchObject({ derivar: 'no', respuesta: expect.stringContaining('«Saltar 10 veces»') })
+    expect((await acompananteSimulado.responder({ ...entrada, pregunta: '¿Cuánto dura?' })).respuesta).toContain('5 minutos')
+    expect((await acompananteSimulado.responder({ ...entrada, pregunta: '¿Puede hacerlo con su hermano?' })).derivar).toBe('terapeuta')
+    expect((await acompananteSimulado.responder({ ...entrada, pregunta: 'Tuvo una convulsión' })).derivar).toBe('urgente')
   })
 })

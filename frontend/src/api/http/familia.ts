@@ -16,6 +16,7 @@ export const familia: Servicios<typeof M> = {
   tarea: (id: string) => get<R<'tarea'>>(`${F}/tareas/${seg(id)}`),
   registrarTarea: (id: string, datos: { resultado: ResultadoTarea; observacion?: string; fecha?: string }) =>
     post<R<'registrarTarea'>>(`${F}/tareas/${seg(id)}/registros`, datos),
+  preguntarAcompanante: (id: string, pregunta: string) => post<R<'preguntarAcompanante'>>(`${F}/tareas/${seg(id)}/acompanante`, { pregunta }),
   informe: (id: string) => get<R<'informe'>>(`${F}/informes/${seg(id)}`),
   glosario: () => get<R<'glosario'>>(`${F}/glosario`),
   termino: (id: string) => get<R<'termino'>>(`${F}/glosario/${seg(id)}`),
