@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run test/unit",
     "test:int": "vitest run test/int --no-file-parallelism",
+    "test:carga": "tsx scripts/carga.ts",
     "db:migrate": "tsx scripts/migrar.ts",
     "db:seed": "tsx scripts/semilla.ts",
     "db:reset": "tsx scripts/migrar.ts --reset && tsx scripts/semilla.ts",
@@ -35,9 +36,11 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/autocannon": "^7.12.7",
     "@types/node": "^26.6.11",
     "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
+    "autocannon": "^9.0.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
