@@ -131,3 +131,4 @@ neurored/
 - [Frontend](frontend/README.md) — pantallas, mocks y conexión con la API.
 - [Agentes](agentes/README.md) — contrato, proveedores y OWASP LLM.
 - [Runbook](RUNBOOK.md) — operación, diagnóstico y guion de demo.
+- [Despliegue Docker + Oracle](deploy/README.md) — Caddy/TLS, Compose, respaldos y actualización.

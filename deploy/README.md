@@ -1,0 +1,184 @@
+# Despliegue de NeuroRed en una VPS de Oracle
+
+Stack de producción con Docker Compose:
+
+```
+Internet → Caddy (TLS Let's Encrypt) → nginx (frontend React)
+                                           └── /api → backend Fastify → PostgreSQL
+                                                              └── agentes FastAPI → api.anthropic.com (Haiku 5.5)
+```
+
+Solo Caddy publica `80/443`. PostgreSQL, la API y los agentes quedan en la red interna de Docker.
+La API corre con `PRODUCCION=true`, cookies `Secure`, HSTS y confianza en el proxy (`TRUST_PROXY=true`).
+El frontend se compila con `VITE_USE_MOCKS=false` para hablar con la API real.
+
+## 1. Crear la VPS en Oracle Cloud
+
+1. Crea una instancia **Ubuntu 24.04** (o 22.04), por ejemplo `VM.Standard.A1.Flex` o `VM.Standard.E2.1.Micro`.
+2. Asigna una **IP pública** y guarda la clave SSH.
+3. En la **Security List / NSG** de la VCN abre ingress TCP **22, 80 y 443**.
+4. Entra por SSH:
+
+```bash
+ssh ubuntu@IP_PUBLICA
+```
+
+Si la instancia usa `opc` (Oracle Linux), usa ese usuario y los comandos `dnf` de más abajo.
+
+## 2. Instalar Docker
+
+En Ubuntu:
+
+```bash
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker "$USER"
+newgrp docker
+docker --version
+docker compose version
+```
+
+En Oracle Linux:
+
+```bash
+sudo dnf install -y dnf-utils
+sudo dnf config-manager --add-repo https://download.docker.com/linux/centos/docker-ce.repo
+sudo dnf install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
+sudo systemctl enable --now docker
+sudo usermod -aG docker "$USER"
+newgrp docker
+```
+
+Si la instancia tiene `ufw` activo:
+
+```bash
+sudo ufw allow 22/tcp
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+```
+
+Si usa `firewalld`:
+
+```bash
+sudo firewall-cmd --permanent --add-service=http
+sudo firewall-cmd --permanent --add-service=https
+sudo firewall-cmd --reload
+```
+
+## 3. Clonar el repositorio
+
+```bash
+git clone https://github.com/camisauurus/neurored.git
+cd neurored/deploy
+```
+
+## 4. Configurar secretos
+
+```bash
+cp .env.example .env
+chmod 600 .env
+nano .env
+```
+
+Genera valores distintos:
+
+```bash
+openssl rand -hex 24       # POSTGRES_PASSWORD
+openssl rand -base64 48    # JWT_SECRETO
+openssl rand -base64 32    # CLAVE_CIFRADO
+openssl rand -base64 48    # AGENTES_CLAVE
+```
+
+`DOMAIN` debe ser un dominio que apunte a la IP pública. Si no tienes dominio, usa
+`IP_PUBLICA.sslip.io` (por ejemplo `203.0.113.10.sslip.io`): Caddy obtiene el certificado
+de Let's Encrypt automáticamente, siempre que 80/443 estén abiertos.
+
+`ANTHROPIC_API_KEY` se pega en `.env`; nunca se versiona. El modelo queda fijado a
+`claude-haiku-5-5` por `docker-compose.yml` y por la validación del servicio de agentes.
+
+## 5. Levantar el stack
+
+```bash
+docker compose up -d --build
+docker compose ps
+docker compose logs -f backend
+```
+
+El primer arranque:
+
+- espera a PostgreSQL;
+- aplica las 11 migraciones;
+- si la base está vacía y `SEMBRAR_DEMO=true`, carga la semilla ficticia (51 cuentas, 45 niños y niñas);
+- inicia la API, que espera a los agentes;
+- Caddy solicita el certificado TLS.
+
+Verifica:
+
+```bash
+curl -fsS https://TU_DOMINIO/api/salud
+curl -fsS https://TU_DOMINIO/
+```
+
+Abre `https://TU_DOMINIO` y entra con las cuentas demo:
+
+- `marcela@neurored.test` / `neurored-demo-2026`
+- `admin@neurored.test` / `neurored-demo-2026` + 2 pasos (`NR-RESPALDO-01` o secreto TOTP)
+
+## 6. Operación
+
+```bash
+docker compose ps
+docker compose logs -f backend
+docker compose logs -f agentes
+docker compose logs -f caddy
+docker compose restart backend
+```
+
+Actualizar una versión:
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+El entrypoint vuelve a aplicar migraciones; no vuelve a sembrar si ya hay usuarios.
+
+Respaldo de PostgreSQL:
+
+```bash
+docker compose exec -T db pg_dump -U neurored -d neurored | gzip > "neurored-$(date +%F).sql.gz"
+```
+
+Restauración:
+
+```bash
+gunzip -c neurored-2026-12-10.sql.gz | docker compose exec -T db psql -U neurored -d neurored
+```
+
+Programa el respaldo con `cron` y guárdalo fuera de la VPS. Prueba una restauración antes de la demo.
+
+## 7. Seguridad
+
+- `deploy/.env` debe estar en `chmod 600`; nunca se sube al repositorio.
+- No publiques `5432`, `3001` ni `8001`: solo Caddy tiene puertos públicos.
+- Usa SSH con clave, no contraseña; idealmente restringe el origen del puerto 22.
+- Mantén el sistema y las imágenes al día: `sudo apt update && sudo apt upgrade`, `docker compose pull`.
+- La API key de Anthropic se puede revocar desde la consola; si se filtra, revócala y crea otra.
+- Para producción real, configura `CORREO_MODO=smtp` y un proveedor de correo, y activa respaldos externos.
+- El proyecto usa **solo Haiku 5.5**. Cualquier otro `AGENTES_MODELO` hace fallar el arranque de los agentes, para evitar costos inesperados.
+
+## 8. Problemas comunes
+
+| Síntoma | Causa probable | Acción |
+|---|---|---|
+| Caddy no obtiene certificado | DNS no apunta a la IP o 80/443 cerrados | Revisa la Security List, `dig DOMAIN`, `docker compose logs caddy` |
+| `backend` reinicia esperando la base | Contraseña o URL de PostgreSQL incorrecta | `docker compose logs db backend`; revisa `POSTGRES_PASSWORD` |
+| El frontend muestra datos ficticios | Se compiló con `VITE_USE_MOCKS` distinto de `false` | Reconstruye: `docker compose build --no-cache frontend` |
+| Login falla con “sin conexión” | Estás en HTTP y `PRODUCCION=true` exige cookies Secure | Usa HTTPS (dominio o `IP.sslip.io`) |
+| El Analista devuelve error 502 | La API key no tiene acceso a Haiku o se agotó el saldo | Revisa `docker compose logs agentes` y la consola de Anthropic |
+| La API no ve la IP real | Proxy sin cabeceras | Ya se envían `X-Forwarded-For/Proto`; `TRUST_PROXY=true` está configurado |
+
+## 9. Actualizar el repositorio desde esta máquina
+
+El repositorio local se empuja a GitHub y la VPS hace `git pull`. No copies `.env` ni claves
+privadas al repositorio. Para el primer push, usa una **deploy key** de solo escritura o un
+token fine-grained guardado fuera del repo.

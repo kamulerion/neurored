@@ -1,0 +1,125 @@
+name: neurored
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: neurored
+      POSTGRES_USER: neurored
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en deploy/.env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U neurored -d neurored"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks: [interna]
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+
+  agentes:
+    build:
+      context: ../agentes
+    restart: unless-stopped
+    init: true
+    environment:
+      AGENTES_CLAVE: ${AGENTES_CLAVE:?Define AGENTES_CLAVE en deploy/.env}
+      AGENTES_PROVEEDOR: anthropic
+      AGENTES_MODELO: claude-haiku-5-5
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?Define ANTHROPIC_API_KEY en deploy/.env}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/salud', timeout=2)"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks: [interna]
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+
+  backend:
+    build:
+      context: ../backend
+    restart: unless-stopped
+    init: true
+    environment:
+      DATABASE_URL: postgresql://neurored:${POSTGRES_PASSWORD:?}@db:5432/neurored
+      JWT_SECRETO: ${JWT_SECRETO:?Define JWT_SECRETO en deploy/.env}
+      CLAVE_CIFRADO: ${CLAVE_CIFRADO:?Define CLAVE_CIFRADO en deploy/.env}
+      AGENTES_CLAVE: ${AGENTES_CLAVE:?}
+      AGENTES_URL: http://agentes:8001
+      FRONTEND_ORIGEN: https://${DOMAIN:?Define DOMAIN en deploy/.env}
+      APP_URL: https://${DOMAIN:?}
+      PORT: "3001"
+      HOST: 0.0.0.0
+      TRUST_PROXY: "true"
+      PRODUCCION: "true"
+      SEMBRAR_DEMO: ${SEMBRAR_DEMO:-true}
+      CORREO_MODO: ${CORREO_MODO:-consola}
+    depends_on:
+      db:
+        condition: service_healthy
+      agentes:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/salud').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks: [interna]
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+
+  frontend:
+    build:
+      context: ../frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    expose:
+      - "80"
+    networks: [interna]
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?Define DOMAIN en deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      frontend:
+        condition: service_started
+    networks: [interna]
+    logging: *default-logging
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
+
+networks:
+  interna:
+    driver: bridge

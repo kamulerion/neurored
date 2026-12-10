@@ -1,6 +1,7 @@
 # Dependencias, secretos y datos locales
 node_modules/
 .env
+deploy/.env
 .pgdata/
 
 # Registros y PID del arranque local (dev.sh)

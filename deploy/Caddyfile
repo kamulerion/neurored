@@ -1,0 +1,17 @@
+# Caddy termina TLS (Let's Encrypt) y envía todo al nginx del frontend.
+# DOMAIN se toma de deploy/.env; si no hay dominio, usar la IP con sslip.io.
+{$DOMAIN} {
+  encode zstd gzip
+  reverse_proxy frontend:80
+
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options "nosniff"
+    Referrer-Policy "no-referrer"
+  }
+
+  log {
+    output stdout
+    format console
+  }
+}

@@ -184,6 +184,7 @@ export function construirApp(
     Pick<
       Config,
       | 'APP_URL'
+      | 'TRUST_PROXY'
       | 'CORREO_MODO'
       | 'CLAVE_CIFRADO'
       | 'CLAVES_CIFRADO_ANTERIORES'
@@ -199,7 +200,7 @@ export function construirApp(
 ): FastifyInstance {
   const app = Fastify({
     logger: { level: config.PRODUCCION ? 'info' : 'warn', redact: ['req.headers.authorization', 'req.headers.cookie'] },
-    trustProxy: 'loopback', // solo el proxy local agrega X-Forwarded-For
+    trustProxy: config.TRUST_PROXY ?? 'loopback', // loopback en local; true detrás de Caddy/nginx
     bodyLimit: 64 * 1024,
     genReqId: () => randomUUID(),
   })

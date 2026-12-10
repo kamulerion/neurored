@@ -17,5 +17,5 @@ const cerrar = async () => {
 process.on('SIGINT', cerrar)
 process.on('SIGTERM', cerrar)
 
-await app.listen({ port: config.PORT, host: '127.0.0.1' })
+await app.listen({ port: config.PORT, host: config.HOST })
 console.log(`API de NeuroRed en http://127.0.0.1:${config.PORT}`)

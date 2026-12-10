@@ -8,6 +8,13 @@ const esquema = z.object({
   JWT_SECRETO: z.string().min(32, 'JWT_SECRETO debe tener al menos 32 caracteres'),
   FRONTEND_ORIGEN: z.string().url().default('http://localhost:5173'),
   PORT: z.coerce.number().int().positive().default(3001),
+  // En local se escucha solo en loopback; en Docker se usa 0.0.0.0.
+  HOST: z.string().default('127.0.0.1'),
+  // Proxy de confianza para X-Forwarded-For: loopback en local, true detrás de Caddy/nginx.
+  TRUST_PROXY: z
+    .enum(['true', 'false', 'loopback'])
+    .default('loopback')
+    .transform((v) => (v === 'true' ? true : v === 'false' ? false : 'loopback')),
   PRODUCCION: z
     .enum(['true', 'false'])
     .default('false')
