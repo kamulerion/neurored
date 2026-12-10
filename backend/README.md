@@ -10,7 +10,7 @@ Fastify 5, Zod 4, PostgreSQL 17 (`pg`, consultas siempre parametrizadas), Argon2
 
 ## Puesta en marcha
 
-Requisitos: Node.js 22+ y PostgreSQL 15+ (pgvector es opcional por ahora; lo necesitan los agentes del Sprint 2).
+Requisitos: Node.js 22+ y PostgreSQL 15+ con la extensión `unaccent` (viene con PostgreSQL; la usa la búsqueda de los agentes). pgvector es opcional por ahora.
 
 ```bash
 cd backend
@@ -116,6 +116,8 @@ Una decisión de la terapeuta es final: aprobar o rechazar dos veces responde `4
 
 **Enlaces de un solo uso** (`src/modulos/auth/cuenta.ts`, tabla `token_cuenta`). En la base queda solo el SHA-256 del token y el enlace va después de `#` (`<APP_URL>/restablecer#<token>`), así no llega a ningún servidor ni queda en el `Referer`. Un enlace nuevo deja sin efecto los anteriores del mismo tipo; usarlo cambia la contraseña, invalida los demás enlaces de la cuenta, cierra todas sus sesiones y limpia los intentos fallidos. Se audita `auth.recuperacion_solicitada`, `auth.clave_cambiada`, `auth.2pasos_activado`, `cuenta.crear`, `cuenta.activar`/`desactivar`/`disciplina` y `admin.impacto`/`reporte`.
 
+**Búsqueda para los agentes (RAG).** Antes de llamar al Agente Analista, el backend elige qué registros le entrega (`src/modulos/busqueda/busqueda.ts`): los que más tienen que ver con la pregunta de la terapeuta (hasta 8, por rango), los 2 más recientes de cada tipo y todas las indicaciones de salud, solo de las fuentes elegidas y siempre del más reciente al más antiguo. La relevancia la da la búsqueda de texto completo de PostgreSQL (`010_busqueda.sql`: configuración `neurored_es`, en español y sin distinguir tildes, con el título pesando más que el detalle, índice GIN y consulta amplia `nr_consulta_amplia`), que corre dentro de la transacción del usuario y por eso respeta la seguridad por filas. Las indicaciones de salud no se indexan, porque se guardan cifradas. Es un puerto (`BuscadorRegistros`): cuando el servidor tenga pgvector (`003_vectores.sql`) bastará otro adaptador con la misma interfaz, sin cambiar el servicio ni los agentes.
+
 **Correo.** Es un puerto (`src/modulos/correo/correo.ts`): con `CORREO_MODO=consola` (por omisión fuera de producción) el correo, con su enlace, se escribe en la salida de la API para seguirlo a mano; con `desactivado` (por omisión en producción) no se envía. `APP_URL` es la dirección pública del frontend para armar el enlace (por omisión, `FRONTEND_ORIGEN`). Con `smtp` se envía por un servidor SMTP (`SMTP_HOST`, `SMTP_PUERTO` —587 por omisión, 465 = TLS directo—, `SMTP_USUARIO`/`SMTP_CLAVE` y `CORREO_REMITENTE`): fuera de la propia máquina se exige el canal cifrado (STARTTLS o TLS), las esperas están acotadas y los correos van marcados como automáticos (`Auto-Submitted`) para que no respondan los mensajes de ausencia. La clave del servidor solo va en el `.env`. `npm run correo:prueba -- destino@correo.cl` comprueba la configuración enviando un correo de prueba.
 
 Las respuestas de error tienen un código estable igual al del frontend (`frontend/src/api/errors.ts`) y un código de seguimiento: `{ "error": "sin_permiso", "seguimiento": "<uuid>" }`.
@@ -138,4 +140,4 @@ El frontend llama a `/api/...` en el mismo origen: en desarrollo, el proxy de Vi
 
 ## Pendiente (siguientes sprints)
 
-- Búsqueda semántica (RAG) de los agentes y la tabla `fragmento` con pgvector (`003_vectores.sql` se omite si la extensión no está instalada).
+- Búsqueda semántica con vectores (pgvector, tabla `fragmento` de `003_vectores.sql`, que se omite si la extensión no está instalada) y un proveedor de embeddings: reemplazaría al adaptador de texto completo de `BuscadorRegistros`. Los documentos PDF (`documento`) aún no se suben ni se fragmentan.
