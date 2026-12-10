@@ -11,6 +11,7 @@ Defensas (OWASP LLM01/LLM02/LLM05):
 """
 
 import json
+import logging
 import re
 from typing import Any
 
@@ -18,6 +19,8 @@ from pydantic import ValidationError
 
 from .modelos import BorradorPropuesta, EntradaAnalista, FuenteCitada, Registro
 from .proveedor import ErrorAgente, Proveedor
+
+log = logging.getLogger("neurored.agentes")
 
 TIPO_DE_REGISTRO = {"sesion": "sesion", "observacion_escolar": "escuela", "indicacion_salud": "salud"}
 RESULTADO = {"funciono": "funcionó", "no_funciono": "no funcionó", "no_pude": "no se pudo hacer"}
@@ -138,6 +141,12 @@ Reglas:
 - "paraFamilia" es para la familia: español de Chile, lenguaje claro, frases cortas, trato de usted, sin
   tecnicismos ni siglas (si un término es inevitable, inclúyelo en "terminosGlosario").
 - La tarea para la casa dura 15 minutos o menos, con pasos simples que una persona cuidadora pueda hacer.
+- Límites exactos de la tarea: "duracionMin" entero entre 1 y 15; "diasPorSemana" entero entre 1 y 7;
+  "diasSemana" entre 1 y 7 días, sin repetir y ordenados; "pasos" entre 1 y 8, cada uno de 400 caracteres o menos;
+  "materiales" y "terminosGlosario" hasta 10 elementos.
+- En "terminosGlosario" van solo términos o frases cortas (máximo 60 caracteres cada una), no definiciones
+  ni explicaciones.
+- Cita entre 1 y 4 fuentes, todas con un id de la lista entregada.
 - Refiérete al niño o niña solo por su inicial."""
 
 
@@ -237,4 +246,8 @@ async def proponer_con_modelo(e: EntradaAnalista, proveedor: Proveedor, esfuerzo
             }
         )
     except ValidationError as err:
+        log.warning(
+            "analista: validación falló: %s",
+            [{"loc": e["loc"], "type": e["type"], "msg": e["msg"]} for e in err.errors(include_url=False, include_input=False)],
+        )
         raise ErrorAgente("respuesta_fuera_de_limites") from err
