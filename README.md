@@ -79,9 +79,11 @@ Segundo paso: secreto TOTP `JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP` o el código de re
 | `cd frontend && npm test` | 83 pasadas, 30 omitidas (contrato sin API) |
 | `NEURORED_API_URL=http://127.0.0.1:3001 npx vitest run src/api/http/contrato.node.test.ts` | 30 pasadas contra la API real |
 | `cd frontend && npm run test:e2e` | 13 flujos pasados (Playwright) |
-| `cd backend && npm run test:carga -- --connections 200 --duration 10` | 113 req/s, p50 1.7 s, p99 2.1 s, 0 errores* |
+| `cd backend && npm run test:carga -- --connections 200 --duration 10` | 105 req/s, p50 1.9 s, p99 2.1 s, 0 errores* |
+| `cd backend && npm run test:carga:endpoints` | p99 con 10 conexiones: familia 140 ms, pendientes 79 ms, plan vivo 183 ms, impacto 266 ms, personas 37 ms, salud 75 ms** |
 
 \* Medición local de `GET /api/familia/inicio` con 200 conexiones durante 10 s; varía según el equipo. No se usa en CI.
+\** Medición local del 10-12-2026 con autocannon, 10 conexiones durante 5 s por endpoint y datos ficticios. No se usa en CI.
 
 ## Integración continua
 

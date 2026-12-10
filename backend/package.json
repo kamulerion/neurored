@@ -14,6 +14,7 @@
     "test": "vitest run test/unit",
     "test:int": "vitest run test/int --no-file-parallelism",
     "test:carga": "tsx scripts/carga.ts",
+    "test:carga:endpoints": "tsx scripts/carga-endpoints.ts",
     "db:migrate": "tsx scripts/migrar.ts",
     "db:seed": "tsx scripts/semilla.ts",
     "db:reset": "tsx scripts/migrar.ts --reset && tsx scripts/semilla.ts",
