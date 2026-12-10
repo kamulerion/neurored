@@ -50,6 +50,7 @@ Luego crear las dos bases y apuntar `DATABASE_URL` y `TEST_DATABASE_URL` a `post
 | `npm run db:cifrar` | Cifra las indicaciones de salud guardadas antes de `009_cifrado.sql` y valida sus restricciones (se puede repetir) |
 | `npm run db:rotar-clave [-- --revisar]` | Recifra con `CLAVE_CIFRADO` lo que sigue con una clave de `CLAVES_CIFRADO_ANTERIORES`, en una sola transacción (`--revisar` solo cuenta; se puede repetir) |
 | `npm run db:local -- start\|stop\|status` | Base local propia en `localhost:5433` |
+| `npm run test:carga -- --connections 200 --duration 10` | Prueba de carga con autocannon contra `GET /api/familia/inicio` (no forma parte de CI) |
 
 ## Usuarios de prueba
 
@@ -109,10 +110,19 @@ Los mismos del frontend (`marcela@`, `daniela@`, `rodrigo@`, `soto@`, `admin@neu
 | `POST /api/admin/equipo` | Administración | Crea una cuenta de terapeuta y le envía la invitación por correo (72 horas); `409 correo_en_uso` si el correo ya existe (F05) |
 | `POST /api/admin/equipo/:id/disciplina` · `POST …/:id/estado` | Administración | Cambia la disciplina; activa o desactiva la cuenta (desactivar cierra sus sesiones) (F06) |
 | `GET /api/admin/cuenta` | Administración | Cuenta propia (F07) |
+| `GET /api/admin/personas` · `GET …/:id` | Administración | Todas las personas de la fundación con rol, niños vinculados, estado de los 2 pasos y último ingreso; solo datos de aprovisionamiento (F08) |
+| `POST /api/admin/personas` | Administración | Crea una cuenta de cualquier rol y envía la invitación por correo (72 horas); exige disciplina a terapeutas y cargo a docentes y salud; `409 correo_en_uso` si el correo ya existe (F08) |
+| `POST /api/admin/personas/:id/datos` · `POST …/:id/estado` | Administración | Edita nombre, teléfono, disciplina, cargo o institución; activa o desactiva la cuenta (desactivar cierra sus sesiones) (F08) |
+| `GET /api/admin/ninos` · `GET …/:id` | Administración | Fichas de niños y niñas con edad, curso, equipo y cantidad de vínculos por rol; nunca datos clínicos (F09) |
+| `POST /api/admin/ninos` · `POST …/:id/datos` | Administración | Crea o edita la ficha administrativa: código `NR-`, inicial, edad, curso y equipo (F09) |
+| `POST /api/admin/ninos/:id/vinculos` · `POST …/:id/vinculos/:usuarioId/quitar` | Administración | Vincula o desvincula una cuenta; solo una persona cuidadora puede ser representante legal (F10) |
+| `POST /api/admin/ninos/:id/consentimientos` · `POST …/:id/consentimientos/:consentimientoId/revocar\|autorizar` | Administración | Otorga, revoca o vuelve a autorizar permisos de escuela y salud de un niño o niña (F10) |
 
 Una decisión de la terapeuta es final: aprobar o rechazar dos veces responde `409 ya_decidida`, y la base lo impide también con un disparador (`004_terapeuta.sql`). Los agentes Analista, Traductor y Orquestador son puertos (`src/modulos/agentes/analista.ts` y `orquestador.ts`). Sin `AGENTES_URL` responden las versiones simuladas del propio backend; con `AGENTES_URL` y `AGENTES_CLAVE`, el servicio en Python de `agentes/` (`src/modulos/agentes/http.ts`). El agente se llama fuera de la transacción y el resultado se guarda solo si el acceso sigue vigente; cualquier fallo del servicio llega como un error genérico y no se guarda nada. La excepción es el Orquestador, que falla cerrado: si no responde, la indicación de salud se guarda igual, oculta para la familia, con una alerta para que la terapeuta la revise a mano.
 
 **Administración sin datos clínicos.** Las cifras de impacto salen solo de funciones `SECURITY DEFINER` de la base (`008_admin.sql`: `nr_impacto`, `nr_equipo_a_cargo`, `nr_fundacion_admin`), que rechazan a cualquier rol que no sea administración y nunca devuelven filas individuales: los grupos de menos de 5 familias traen solo la cantidad y las disciplinas pequeñas se suman en «otras». Las familias se agrupan por la disciplina de su terapeuta responsable; la tarea registrada se mide contra los días esperados, el avance con la escala GAS y la comprensión y la carga con la encuesta breve a la familia (`encuesta_familia`, que la familia responde una vez al mes desde su inicio). La semilla agrega 39 familias ficticias para que el panel tenga cifras (`scripts/semilla-impacto.ts`; nunca a cargo de Daniela ni de Paula, que usan las pruebas).
+
+**Aprovisionamiento de cuentas, fichas y permisos (F08–F10).** La migración `011_admin_cuentas.sql` agrega las funciones `SECURITY DEFINER` `nr_admin_personas`, `nr_admin_ninos`, `nr_admin_vinculos` y `nr_admin_consentimientos`, siempre acotadas a la fundación de la administración activa. Solo devuelven datos de aprovisionamiento (rol, nombres, cantidad de niños, vínculos y alcance de los permisos): nunca planes, registros, tareas, informes ni indicaciones. Crear una persona envía una invitación de un solo uso (72 horas); la administración no define contraseñas ni ve datos clínicos.
 
 **Enlaces de un solo uso** (`src/modulos/auth/cuenta.ts`, tabla `token_cuenta`). En la base queda solo el SHA-256 del token y el enlace va después de `#` (`<APP_URL>/restablecer#<token>`), así no llega a ningún servidor ni queda en el `Referer`. Un enlace nuevo deja sin efecto los anteriores del mismo tipo; usarlo cambia la contraseña, invalida los demás enlaces de la cuenta, cierra todas sus sesiones y limpia los intentos fallidos. Se audita `auth.recuperacion_solicitada`, `auth.clave_cambiada`, `auth.2pasos_activado`, `cuenta.crear`, `cuenta.activar`/`desactivar`/`disciplina` y `admin.impacto`/`reporte`.
 

@@ -1,6 +1,6 @@
 # NeuroRed · Frontend
 
-Aplicación web de NeuroRed para los cinco perfiles: persona cuidadora, terapeuta, docente/PIE, profesional de salud y administración de la fundación. Implementa las pantallas del prototipo en Figma (A01–A06, B01–B23, C01–C20, D01–D08, E01–E07, F01–F07 y G01–G03). Funciona en celular (desde 360 px) y en escritorio (1280 px).
+Aplicación web de NeuroRed para los cinco perfiles: persona cuidadora, terapeuta, docente/PIE, profesional de salud y administración de la fundación. Implementa las pantallas del prototipo en Figma (A01–A06, B01–B23, C01–C20, D01–D08, E01–E07, F01–F10 y G01–G03). Funciona en celular (desde 360 px) y en escritorio (1280 px).
 
 > Todos los datos son **ficticios**. No se usan datos reales de niños, niñas ni familias.
 
@@ -24,6 +24,7 @@ npm run dev     # abre la app en http://localhost:5173
 | `npm test` | Pruebas automáticas (servicios, permisos, pantallas, accesibilidad con axe, inactividad y formularios) |
 | `npm run lint` | Análisis estático con oxlint |
 | `npm run build` | Revisión de tipos y compilación a `dist/` |
+| `npm run test:e2e` | 13 flujos de punta a punta con Playwright, sobre la app en modo ficticio (levanta Vite en el puerto 4173) |
 | `npm run preview` | Sirve la compilación de `dist/` |
 
 ## Usuarios de prueba
