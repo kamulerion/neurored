@@ -1,3 +1,8 @@
+# Dependencias, secretos y datos locales
+node_modules/
+.env
+.pgdata/
+
 # Registros y PID del arranque local (dev.sh)
 .logs/
 
