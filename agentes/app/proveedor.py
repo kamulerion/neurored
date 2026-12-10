@@ -41,16 +41,9 @@ class ProveedorAnthropic:
             "output_config": {"effort": esfuerzo, "format": {"type": "json_schema", "schema": esquema}},
         }
         try:
-            if self._config.respaldo:
-                # Si el modelo rechaza la petición por política, el servidor la reintenta con otro modelo.
-                r = await self._cliente.beta.messages.create(
-                    **parametros,
-                    betas=["server-side-fallback-2026-07-01"],
-                    fallbacks="default",
-                )
-            else:
-                # Salidas estructuradas y effort son estables en la API normal (incluido Haiku 5.5).
-                r = await self._cliente.messages.create(**parametros)
+            # API estable: salidas estructuradas y effort funcionan con Haiku 5.5.
+            # No se usa el fallback del servidor porque podría elegir otro modelo más caro.
+            r = await self._cliente.messages.create(**parametros)
         except anthropic.RateLimitError as e:
             raise ErrorAgente("proveedor_saturado") from e
         except anthropic.APIStatusError as e:

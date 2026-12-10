@@ -4,14 +4,13 @@ Uso (desde agentes/, con la API key en .env o en el entorno):
 
     .venv/bin/python scripts/probar_proveedor.py
 
-No imprime la clave. Si el modelo o la beta de respaldo no están disponibles,
-muestra el motivo y, cuando corresponde, reintenta sin la beta de respaldo.
+No imprime la clave. Si el modelo no está disponible, muestra el motivo.
+El proyecto solo permite Haiku 5.5; la configuración rechaza cualquier otro modelo.
 """
 
 import asyncio
 import json
 import sys
-from dataclasses import replace
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -50,20 +49,6 @@ async def probar(config) -> int:
         print("OK", json.dumps(resultado, ensure_ascii=False))
         return 0
     except ErrorAgente as e:
-        if e.motivo == "proveedor_http_400" and config.respaldo:
-            print("La beta de respaldo no fue aceptada; reintentando sin ella…")
-            try:
-                resultado = await ProveedorAnthropic(replace(config, respaldo=False)).generar(
-                    sistema=SISTEMA,
-                    usuario=USUARIO,
-                    esquema=ESQUEMA,
-                    esfuerzo="low",
-                )
-                print("OK (sin respaldo)", json.dumps(resultado, ensure_ascii=False))
-                return 0
-            except ErrorAgente as e2:
-                print("ERROR", e2.motivo)
-                return 1
         print("ERROR", e.motivo)
         return 1
 
@@ -78,9 +63,7 @@ async def main() -> int:
     if config.proveedor != "anthropic":
         print("ERROR: AGENTES_PROVEEDOR no es 'anthropic' (actual: %s)." % config.proveedor)
         return 1
-    if not config.modelo:
-        print("ERROR: AGENTES_MODELO está vacío.")
-        return 1
+    print("Modelo:", config.modelo)
     return await probar(config)
 
 

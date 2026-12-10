@@ -6,7 +6,7 @@
 #   ./dev.sh restart   stop + start
 #   ./dev.sh status    muestra el estado de los cuatro servicios
 #   ./dev.sh logs [servicio]   sigue los registros (agentes | backend | frontend)
-#   ./dev.sh anthropic [off]   conecta Anthropic (pide la API key) o vuelve al simulador
+#   ./dev.sh anthropic [off]   conecta Anthropic con Haiku 5.5 (pide la API key) o vuelve al simulador
 #
 # Solo para desarrollo, con datos ficticios. En Windows se recomienda WSL o seguir el README.
 set -euo pipefail
@@ -249,7 +249,7 @@ lineas = ruta.read_text().splitlines()
 modo = os.environ['MODO_ANTHROPIC']
 clave = os.environ.get('CLAVE_ANTHROPIC', '')
 salida = []
-visto_proveedor = visto_clave = visto_respaldo = False
+visto_proveedor = visto_clave = visto_modelo = False
 for linea in lineas:
     if linea.startswith('AGENTES_PROVEEDOR='):
         salida.append('AGENTES_PROVEEDOR=' + ('anthropic' if modo == 'on' else 'simulado'))
@@ -260,17 +260,20 @@ for linea in lineas:
         else:
             salida.append(linea)
         visto_clave = True
+    elif linea.startswith('AGENTES_MODELO='):
+        salida.append('AGENTES_MODELO=claude-haiku-5-5')
+        visto_modelo = True
     elif linea.startswith('AGENTES_RESPALDO='):
-        salida.append('AGENTES_RESPALDO=false')
-        visto_respaldo = True
+        # Se elimina: el proyecto no permite fallback a otros modelos.
+        continue
     else:
         salida.append(linea)
 if not visto_proveedor:
     salida.append('AGENTES_PROVEEDOR=' + ('anthropic' if modo == 'on' else 'simulado'))
 if modo == 'on' and not visto_clave:
     salida.append('ANTHROPIC_API_KEY=' + clave)
-if not visto_respaldo:
-    salida.append('AGENTES_RESPALDO=false')
+if not visto_modelo:
+    salida.append('AGENTES_MODELO=claude-haiku-5-5')
 ruta.write_text('\n'.join(salida) + '\n')
 PY
   chmod 600 "$RAIZ/agentes/.env"
@@ -298,8 +301,8 @@ configurar_anthropic() {
 
   info "→ Guardando la key en agentes/.env (archivo ignorado por Git)…"
   actualizar_env_anthropic on "$clave"
-  verde "✓ Provider anthropic, respaldo beta desactivado por compatibilidad."
-  info "  Si tu cuenta soporta la beta de respaldo, cambia AGENTES_RESPALDO=true en agentes/.env."
+  verde "✓ Provider anthropic, modelo fijado a Haiku 5.5."
+  info "  Cualquier otro AGENTES_MODELO se rechaza en el arranque."
 
   info "→ Reiniciando solo el servicio de agentes…"
   detener_servicio agentes
@@ -315,7 +318,7 @@ configurar_anthropic() {
   else
     rojo "✗ La llamada real falló. Vuelvo a simulado para no dejar la app sin agentes."
     rojo "  Revisa .logs/anthropic-prueba.log."
-    rojo "  Si el error es 404, define AGENTES_MODELO en agentes/.env con un modelo de tu cuenta."
+    rojo "  Si el error es 404, revisa que tu cuenta tenga acceso a claude-haiku-5-5."
     actualizar_env_anthropic off
     detener_servicio agentes
     iniciar_servicio agentes "$RAIZ/agentes" \

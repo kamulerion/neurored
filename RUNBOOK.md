@@ -22,7 +22,7 @@ El arranque aplica migraciones pendientes y siembra la base **solo si no tiene c
 ./dev.sh anthropic off  # vuelve al proveedor simulado (la key queda guardada)
 ```
 
-La app sigue siendo local, pero la inferencia viaja a `api.anthropic.com`. Si el modelo por omisión (`claude-opus-5-5`) no existe en tu cuenta, define `AGENTES_MODELO` en `agentes/.env` y repite el comando. El comando desactiva la beta de respaldo por compatibilidad; si tu cuenta la soporta, pon `AGENTES_RESPALDO=true`. Si la prueba falla, el script vuelve solo a simulado y deja el detalle en `.logs/anthropic-prueba.log`.
+La app sigue siendo local, pero la inferencia viaja a `api.anthropic.com`. El proyecto usa **solo Haiku 5.5** (`claude-haiku-5-5`) por costo: `AGENTES_MODELO` se valida y cualquier otro modelo se rechaza en el arranque. No hay fallback a otros modelos. Si la prueba falla, el script vuelve solo a simulado y deja el detalle en `.logs/anthropic-prueba.log`.
 
 ### Primera vez en una máquina
 

@@ -3,7 +3,10 @@
 import os
 from dataclasses import dataclass
 
-MODELO_POR_OMISION = "claude-opus-5-5"
+# Decisión de costo del proyecto: solo se permite Haiku 5.5.
+# El prefijo acepta también una instantánea fechada del mismo modelo.
+MODELO_UNICO = "claude-haiku-5-5"
+MODELO_POR_OMISION = MODELO_UNICO
 
 
 @dataclass(frozen=True)
@@ -19,8 +22,6 @@ class Config:
     esfuerzo_orquestador: str = "high"
     # El Acompañante responde a la familia mientras espera: rápido y breve.
     esfuerzo_acompanante: str = "low"
-    # Respaldo del lado del servidor si el modelo rechaza una petición por política.
-    respaldo: bool = True
 
 
 def leer_config() -> Config:
@@ -30,13 +31,18 @@ def leer_config() -> Config:
     proveedor = os.environ.get("AGENTES_PROVEEDOR", "simulado")
     if proveedor not in ("simulado", "anthropic"):
         raise RuntimeError("AGENTES_PROVEEDOR debe ser 'simulado' o 'anthropic'.")
+    modelo = os.environ.get("AGENTES_MODELO", MODELO_POR_OMISION)
+    if not modelo.startswith(MODELO_UNICO):
+        raise RuntimeError(
+            f"Este proyecto usa solo {MODELO_UNICO} (Haiku 5.5) por costo; "
+            f"AGENTES_MODELO={modelo!r} no está permitido."
+        )
     return Config(
         clave=clave,
         proveedor=proveedor,
-        modelo=os.environ.get("AGENTES_MODELO", MODELO_POR_OMISION),
+        modelo=modelo,
         esfuerzo_analista=os.environ.get("AGENTES_ESFUERZO_ANALISTA", "high"),
         esfuerzo_traductor=os.environ.get("AGENTES_ESFUERZO_TRADUCTOR", "medium"),
         esfuerzo_orquestador=os.environ.get("AGENTES_ESFUERZO_ORQUESTADOR", "high"),
         esfuerzo_acompanante=os.environ.get("AGENTES_ESFUERZO_ACOMPANANTE", "low"),
-        respaldo=os.environ.get("AGENTES_RESPALDO", "true") != "false",
     )

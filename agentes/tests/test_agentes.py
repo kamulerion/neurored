@@ -201,27 +201,22 @@ class MensajesFalsos:
         return self.respuesta
 
 
-def adaptador(respuesta, respaldo=True):
+def adaptador(respuesta):
     mensajes = MensajesFalsos(respuesta)
-    mensajes_beta = MensajesFalsos(respuesta)
-    falso = SimpleNamespace(messages=mensajes, beta=SimpleNamespace(messages=mensajes_beta))
-    usado = mensajes_beta if respaldo else mensajes
-    return ProveedorAnthropic(Config(clave=CLAVE, proveedor="anthropic", respaldo=respaldo), cliente=falso), usado
+    falso = SimpleNamespace(messages=mensajes)
+    return ProveedorAnthropic(Config(clave=CLAVE, proveedor="anthropic"), cliente=falso), mensajes
 
 
 def generar(p):
     return asyncio.run(p.generar(sistema="s", usuario="u", esquema={"type": "object"}, esfuerzo="high"))
 
 
-def test_adaptador_pide_esquema_esfuerzo_y_respaldo():
+def test_adaptador_pide_esquema_y_esfuerzo_solo_haiku():
     p, m = adaptador(SimpleNamespace(stop_reason="end_turn", content=[SimpleNamespace(type="text", text='{"a": 1}')]))
     assert generar(p) == {"a": 1}
-    assert m.kwargs["model"] == "claude-opus-5-5"
+    assert m.kwargs["model"] == "claude-haiku-5-5"
     assert m.kwargs["output_config"] == {"effort": "high", "format": {"type": "json_schema", "schema": {"type": "object"}}}
-    assert m.kwargs["fallbacks"] == "default" and m.kwargs["betas"] == ["server-side-fallback-2026-07-01"]
-    p2, m2 = adaptador(SimpleNamespace(stop_reason="end_turn", content=[SimpleNamespace(type="text", text="{}")]), respaldo=False)
-    generar(p2)
-    assert "fallbacks" not in m2.kwargs
+    assert "fallbacks" not in m.kwargs and "betas" not in m.kwargs
 
 
 @pytest.mark.parametrize(
