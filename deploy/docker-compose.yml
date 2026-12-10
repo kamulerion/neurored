@@ -38,7 +38,7 @@ services:
       AGENTES_MODELO: claude-haiku-5-5
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?Define ANTHROPIC_API_KEY en deploy/.env}
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/salud', timeout=2)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/salud', timeout=2)"]
       interval: 15s
       timeout: 5s
       retries: 10
@@ -48,7 +48,7 @@ services:
     security_opt:
       - no-new-privileges:true
 
-  backend:
+  api:
     build:
       context: ../backend
     restart: unless-stopped
@@ -58,14 +58,14 @@ services:
       JWT_SECRETO: ${JWT_SECRETO:?Define JWT_SECRETO en deploy/.env}
       CLAVE_CIFRADO: ${CLAVE_CIFRADO:?Define CLAVE_CIFRADO en deploy/.env}
       AGENTES_CLAVE: ${AGENTES_CLAVE:?}
-      AGENTES_URL: http://agentes:8001
+      AGENTES_URL: http://agentes:8000
       FRONTEND_ORIGEN: https://${DOMAIN:?Define DOMAIN en deploy/.env}
       APP_URL: https://${DOMAIN:?}
       PORT: "3001"
       HOST: 0.0.0.0
-      TRUST_PROXY: "true"
+      PROXY_CONFIABLE: 172.31.250.10
       PRODUCCION: "true"
-      SEMBRAR_DEMO: ${SEMBRAR_DEMO:-true}
+      SEMBRAR: ${SEMBRAR:-true}
       CORREO_MODO: ${CORREO_MODO:-consola}
     depends_on:
       db:
@@ -83,22 +83,24 @@ services:
     security_opt:
       - no-new-privileges:true
 
-  frontend:
+  web:
     build:
       context: ../frontend
     restart: unless-stopped
     depends_on:
-      backend:
+      api:
         condition: service_healthy
     expose:
       - "80"
-    networks: [interna]
+    networks:
+      interna:
+        ipv4_address: 172.31.250.10
     logging: *default-logging
     security_opt:
       - no-new-privileges:true
 
   caddy:
-    image: caddy:2.8-alpine
+    image: caddy:2-alpine
     restart: unless-stopped
     ports:
       - "80:80"
@@ -110,7 +112,7 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
-      frontend:
+      web:
         condition: service_started
     networks: [interna]
     logging: *default-logging
@@ -123,3 +125,6 @@ volumes:
 networks:
   interna:
     driver: bridge
+    ipam:
+      config:
+        - subnet: 172.31.250.0/24

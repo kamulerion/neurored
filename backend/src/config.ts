@@ -2,23 +2,28 @@ import 'dotenv/config'
 import { z } from 'zod'
 import { claveValida, listaClaves } from './modulos/cifrado/cifrado.ts'
 
+/** http solo hacia localhost o hacia un nombre de servicio interno (sin puntos: no sale a internet). */
+export function urlAgentesPermitida(u: string): boolean {
+  if (u.startsWith('https://')) return true
+  const m = /^http:\/\/([^/:]+)(:\d+)?(\/|$)/.exec(u)
+  return !!m && (m[1] === '127.0.0.1' || m[1] === 'localhost' || /^[a-z][a-z0-9-]*$/i.test(m[1]!))
+}
+
 /** Configuración desde el entorno, validada al iniciar: una variable mal puesta detiene el arranque. */
 const esquema = z.object({
   DATABASE_URL: z.string().startsWith('postgres'),
   JWT_SECRETO: z.string().min(32, 'JWT_SECRETO debe tener al menos 32 caracteres'),
   FRONTEND_ORIGEN: z.string().url().default('http://localhost:5173'),
   PORT: z.coerce.number().int().positive().default(3001),
-  // En local se escucha solo en loopback; en Docker se usa 0.0.0.0.
-  HOST: z.string().default('127.0.0.1'),
-  // Proxy de confianza para X-Forwarded-For: loopback en local, true detrás de Caddy/nginx.
-  TRUST_PROXY: z
-    .enum(['true', 'false', 'loopback'])
-    .default('loopback')
-    .transform((v) => (v === 'true' ? true : v === 'false' ? false : 'loopback')),
+  // Interfaz en que escucha la API: 127.0.0.1 por omisión; 0.0.0.0 dentro de un contenedor.
+  HOST: z.string().min(1).default('127.0.0.1'),
   PRODUCCION: z
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
+  // Proxies cuyo X-Forwarded-For se cree (IP o CIDR separados por comas): define la IP del cliente
+  // para los límites de peticiones y la auditoría. Por omisión, solo el de la propia máquina.
+  PROXY_CONFIABLE: z.string().min(1).default('loopback'),
   // Dirección pública del frontend, para los enlaces de los correos (por omisión, FRONTEND_ORIGEN).
   APP_URL: z.string().url().optional(),
   // Correo saliente: 'consola' lo escribe en la salida (desarrollo); 'desactivado' no envía; 'smtp' envía.
@@ -34,8 +39,9 @@ const esquema = z.object({
   AGENTES_URL: z
     .string()
     .url()
-    // Red privada: http solo hacia la propia máquina; en otro caso, https.
-    .refine((u) => u.startsWith('https://') || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(u), 'AGENTES_URL debe ser https:// (http solo hacia localhost)')
+    // Red privada: http solo hacia la propia máquina o un servicio de la red interna de contenedores
+    // (un nombre sin dominio, como `agentes` en compose.yaml); en otro caso, https.
+    .refine(urlAgentesPermitida, 'AGENTES_URL debe ser https:// (http solo hacia localhost o un servicio interno sin dominio)')
     .optional(),
   AGENTES_CLAVE: z.string().min(32, 'AGENTES_CLAVE debe tener al menos 32 caracteres').optional(),
   // Clave del cifrado por campo de los datos de salud (32 bytes en base64). Obligatoria en producción;

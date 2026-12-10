@@ -1,0 +1,81 @@
+# NeuroRed · demostración completa con un solo comando:
+#
+#   docker compose up --build
+#
+# y abrir http://localhost:8080 (clave de todas las cuentas: neurored-demo-2026). Levanta PostgreSQL
+# con los datos ficticios de la semilla, la API, el servicio de agentes (simulados, sin modelo de
+# lenguaje) y el frontend. SOLO PARA DEMOSTRACIÓN: las claves de abajo son públicas y la base usa
+# el superusuario de PostgreSQL. No usar con datos reales (ver backend/README, "Producción").
+#
+# `docker compose down` lo detiene conservando los datos; `docker compose down -v` los borra y la
+# próxima vez se vuelve a sembrar.
+
+name: neurored
+
+x-claves-demo:
+  # Públicas a propósito: solo protegen la demostración en la propia máquina.
+  agentes-clave: &agentes-clave ${AGENTES_CLAVE:-demo-agentes-neurored-2026-solo-demostracion}
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: neurored
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-neurored-demo}
+      POSTGRES_DB: neurored
+    volumes:
+      - datos:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U neurored -d neurored']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks: [interna]
+
+  agentes:
+    build: ./agentes
+    environment:
+      AGENTES_CLAVE: *agentes-clave
+      AGENTES_PROVEEDOR: simulado
+    networks: [interna]
+
+  api:
+    build: ./backend
+    depends_on:
+      db: { condition: service_healthy }
+      agentes: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://neurored:${POSTGRES_PASSWORD:-neurored-demo}@db:5432/neurored
+      JWT_SECRETO: ${JWT_SECRETO:-demo-jwt-neurored-2026-solo-demostracion-local}
+      FRONTEND_ORIGEN: ${NEURORED_ORIGEN:-http://localhost:8080}
+      APP_URL: ${NEURORED_ORIGEN:-http://localhost:8080}
+      PRODUCCION: 'false'
+      SEMBRAR: 'true'
+      # Los correos (invitaciones, recuperación) se escriben en `docker compose logs api`.
+      CORREO_MODO: consola
+      AGENTES_URL: http://agentes:8000
+      AGENTES_CLAVE: *agentes-clave
+      # Solo el nginx del frontend agrega X-Forwarded-For (IP fija en la red interna).
+      PROXY_CONFIABLE: 172.31.250.10
+    networks: [interna]
+
+  web:
+    build: ./frontend
+    depends_on:
+      api: { condition: service_healthy }
+    ports:
+      # Solo en esta máquina. Para mostrarlo en la red local, cambiar a "8080:80" y definir
+      # NEURORED_ORIGEN con la dirección que se abrirá en el navegador.
+      - '127.0.0.1:${NEURORED_PUERTO:-8080}:80'
+    networks:
+      interna:
+        ipv4_address: 172.31.250.10
+
+volumes:
+  datos:
+
+networks:
+  interna:
+    ipam:
+      config:
+        - subnet: 172.31.250.0/24

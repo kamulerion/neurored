@@ -1,21 +1,16 @@
-# App React compilada y servida por nginx, con /api proxied a la API interna.
-FROM node:22-bookworm-slim AS build
-
+# NeuroRed · frontend (React + Vite) servido por nginx, que reenvía /api a la API en el mismo origen
+# (así la cookie de renovación SameSite=Strict funciona sin CORS). Ver compose.yaml en la raíz.
+FROM node:24-slim AS build
 WORKDIR /app
-COPY package*.json ./
+COPY package.json package-lock.json ./
 RUN npm ci
-
 COPY . .
-# Sin esto la app compila en modo ficticio y no hablaría con la API real.
+# Contra la API real, no los datos ficticios del navegador.
 ENV VITE_USE_MOCKS=false
 RUN npm run build
 
-FROM nginx:stable-alpine
-
+FROM nginx:1.29-alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
-
 EXPOSE 80
-
-HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=5 \
-  CMD wget -qO- http://127.0.0.1/ >/dev/null || exit 1
+HEALTHCHECK --interval=5s --timeout=3s --retries=12 CMD wget -q -O /dev/null http://127.0.0.1/ || exit 1

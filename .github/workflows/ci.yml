@@ -167,3 +167,38 @@ jobs:
       - name: Registro de la API
         if: failure()
         run: cat api.log
+
+  docker:
+    name: Docker Compose (demostración completa)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Construir y levantar los cuatro servicios
+        run: docker compose up --build --detach --wait --wait-timeout 300
+      - name: El frontend, sus rutas y la API por el mismo origen
+        run: |
+          curl -sf http://localhost:8080/ | grep -q '<div id="root">'
+          curl -sf http://localhost:8080/familia/tareas | grep -q '<div id="root">'
+          curl -sf http://localhost:8080/api/salud | grep -q '"ok":true'
+      - name: Contrato frontend ↔ API a través del nginx del contenedor
+        working-directory: frontend
+        env:
+          NEURORED_API_URL: http://localhost:8080
+        run: npm ci && npx vitest run src/api/http/contrato.node.test.ts
+      - name: Volver a levantar no duplica la semilla
+        run: |
+          docker compose restart api
+          docker compose up --wait --wait-timeout 120
+          docker compose logs api | grep -q 'no se vuelve a sembrar'
+      - name: Registros de los servicios
+        if: failure()
+        run: docker compose logs
+      - name: Apagar
+        if: always()
+        run: docker compose down -v

@@ -183,16 +183,7 @@ export function construirApp(
   config: Pick<Config, 'JWT_SECRETO' | 'FRONTEND_ORIGEN' | 'PRODUCCION'> & Partial<
     Pick<
       Config,
-      | 'APP_URL'
-      | 'TRUST_PROXY'
-      | 'CORREO_MODO'
-      | 'CLAVE_CIFRADO'
-      | 'CLAVES_CIFRADO_ANTERIORES'
-      | 'SMTP_HOST'
-      | 'SMTP_PUERTO'
-      | 'SMTP_USUARIO'
-      | 'SMTP_CLAVE'
-      | 'CORREO_REMITENTE'
+      'APP_URL' | 'CORREO_MODO' | 'CLAVE_CIFRADO' | 'CLAVES_CIFRADO_ANTERIORES' | 'PROXY_CONFIABLE' | 'SMTP_HOST' | 'SMTP_PUERTO' | 'SMTP_USUARIO' | 'SMTP_CLAVE' | 'CORREO_REMITENTE'
     >
   >,
   pool: Pool,
@@ -200,7 +191,8 @@ export function construirApp(
 ): FastifyInstance {
   const app = Fastify({
     logger: { level: config.PRODUCCION ? 'info' : 'warn', redact: ['req.headers.authorization', 'req.headers.cookie'] },
-    trustProxy: config.TRUST_PROXY ?? 'loopback', // loopback en local; true detrás de Caddy/nginx
+    // Solo el proxy propio agrega X-Forwarded-For: el local por omisión, o la red de compose.yaml.
+    trustProxy: config.PROXY_CONFIABLE ?? 'loopback',
     bodyLimit: 64 * 1024,
     genReqId: () => randomUUID(),
   })
