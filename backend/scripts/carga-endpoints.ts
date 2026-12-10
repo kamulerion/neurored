@@ -22,7 +22,7 @@ async function ingresar(email: string) {
   const totp = new OTPAuth.TOTP({ secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP' })
   const v = await fetch(`${BASE}/api/auth/verificar`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', origin: 'http://localhost:5173', cookie },
+    headers: { 'content-type': 'application/json', origin: 'http://localhost:5173', cookie: cookie ?? '' },
     body: JSON.stringify({ codigo: totp.generate() }),
   })
   return (await v.json()).accessToken as string
