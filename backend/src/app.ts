@@ -13,6 +13,7 @@ import { crearServicioCuenta } from './modulos/auth/cuenta.ts'
 import { CLAVE_MAX } from './modulos/auth/credenciales.ts'
 import { crearServicioAdmin, PERIODOS_IMPACTO } from './modulos/admin/servicio.ts'
 import { correoConsola, correoDesactivado, correoSmtp, type Correo } from './modulos/correo/correo.ts'
+import { notificarAlertaPorCorreo } from './modulos/alertas/notificar.ts'
 import { DURACION_PRE_2_PASOS_S, verificarAcceso } from './modulos/auth/tokens.ts'
 import { crearServicioPermisos } from './modulos/familia/permisos.ts'
 import {
@@ -210,14 +211,18 @@ export function construirApp(
         })
       : null
   const correo = opciones.correo ?? smtp ?? (modoCorreo === 'consola' ? correoConsola : correoDesactivado)
-  const cuentas = crearServicioCuenta(pool, config.JWT_SECRETO, correo, (config.APP_URL ?? config.FRONTEND_ORIGEN).replace(/\/$/, ''))
+  const urlApp = (config.APP_URL ?? config.FRONTEND_ORIGEN).replace(/\/$/, '')
+  const notificarAlerta = (planId: string) => {
+    void notificarAlertaPorCorreo(pool, correo, urlApp, planId)
+  }
+  const cuentas = crearServicioCuenta(pool, config.JWT_SECRETO, correo, urlApp)
   const admin = crearServicioAdmin(pool, cuentas)
-  const permisos = crearServicioPermisos(pool)
-  const familia = crearServicioFamilia(pool, opciones.acompanante ?? acompananteSimulado)
+  const permisos = crearServicioPermisos(pool, notificarAlerta)
+  const familia = crearServicioFamilia(pool, opciones.acompanante ?? acompananteSimulado, notificarAlerta)
   const docente = crearServicioDocente(pool)
   if (config.PRODUCCION && !config.CLAVE_CIFRADO) throw new Error('En producción CLAVE_CIFRADO es obligatoria')
   const cifrador = crearCifrador(config.CLAVE_CIFRADO ?? CLAVE_DESARROLLO, listaClaves(config.CLAVES_CIFRADO_ANTERIORES))
-  const salud = crearServicioSalud(pool, opciones.orquestador ?? orquestadorSimulado, cifrador)
+  const salud = crearServicioSalud(pool, opciones.orquestador ?? orquestadorSimulado, cifrador, notificarAlerta)
   const terapeuta = crearServicioTerapeuta(pool, opciones.analista ?? analistaSimulado, opciones.traductor ?? traductorSimulado, cifrador)
 
   void app.register(helmet, {

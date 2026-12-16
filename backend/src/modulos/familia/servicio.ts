@@ -12,6 +12,7 @@ import {
   type RespuestaAcompanante,
 } from '../agentes/acompanante.ts'
 import { auditar } from '../auditoria/auditoria.ts'
+import type { NotificarAlerta } from '../alertas/notificar.ts'
 import { aDto, hoyLocal, usuarioPorId, type UsuarioDto } from '../auth/usuarios.ts'
 import { COLS_TRADUCCION, compacto, DISCIPLINAS, traduccionDto, ts, type FilaTraduccion } from '../terapeuta/dto.ts'
 import type { NinoDto } from './permisos.ts'
@@ -182,7 +183,7 @@ interface Contexto {
   parentesco: string | null
 }
 
-export function crearServicioFamilia(pool: Pool, acompanante: AgenteAcompanante) {
+export function crearServicioFamilia(pool: Pool, acompanante: AgenteAcompanante, notificar?: NotificarAlerta) {
   const como = <T>(actor: Actor, fn: (c: Cliente) => Promise<T>) => comoUsuario(pool, actor.id, fn)
 
   /** Niño o niña de la persona cuidadora (en el MVP, uno por cuenta). Otro rol o sin vínculo: "sin permiso", auditado. */
@@ -620,6 +621,7 @@ export function crearServicioFamilia(pool: Pool, acompanante: AgenteAcompanante)
               `La familia de ${ctx.nino.inicial} tocó "Necesito ayuda ahora". Contáctela lo antes posible.`,
             ],
           )
+          notificar?.(ctx.planId)
           await auditar(c, { actorId: actor.id, accion: 'familia.ayuda_urgente', ninoId: ctx.nino.id, recurso: `plan:${ctx.planId}` })
         }
         const t = await c.query<{ nombre_corto: string }>(
@@ -641,6 +643,7 @@ export function crearServicioFamilia(pool: Pool, acompanante: AgenteAcompanante)
           `INSERT INTO alerta (plan_id, origen, titulo, detalle, urgente) VALUES ($1, 'familia_duda', $2, $3, false)`,
           [ctx.planId, `${yo.rows[0]?.nombre ?? 'La familia'} escribió una duda`, texto],
         )
+        notificar?.(ctx.planId)
         await auditar(c, { actorId: actor.id, accion: 'familia.duda', ninoId: ctx.nino.id, detalle: { tema: datos.tema } })
       }),
 

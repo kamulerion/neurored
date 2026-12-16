@@ -3,6 +3,7 @@ import { ApiError } from '../../errores.ts'
 import { exigirAccesoNino, registrarDenegacion, type Actor } from '../acceso/repositorio.ts'
 import { puedeGestionarConsentimientos } from '../acceso/politica.ts'
 import { auditar } from '../auditoria/auditoria.ts'
+import type { NotificarAlerta } from '../alertas/notificar.ts'
 import { fechaHoraLocal } from '../auth/usuarios.ts'
 
 /**
@@ -92,7 +93,7 @@ async function ninoRepresentado(c: Cliente, actor: Actor): Promise<{ nino: NinoD
   return { nino, parentesco: f.parentesco }
 }
 
-export function crearServicioPermisos(pool: Pool) {
+export function crearServicioPermisos(pool: Pool, notificar?: NotificarAlerta) {
   async function cambiar(actor: Actor, id: string, revocar: boolean): Promise<PermisoDto> {
     return comoUsuario(pool, actor.id, async (c) => {
       const { nino } = await ninoRepresentado(c, actor)
@@ -116,15 +117,17 @@ export function crearServicioPermisos(pool: Pool) {
 
       // La terapeuta tratante queda informada del cambio (B23).
       const yo = await c.query<{ nombre: string }>('SELECT nombre FROM usuario WHERE id = $1', [actor.id])
-      await c.query(
+      const alerta = await c.query<{ plan_id: string }>(
         `INSERT INTO alerta (plan_id, origen, titulo, detalle)
-         SELECT id, 'familia_permiso', $2, $3 FROM plan_terapeutico WHERE nino_id = $1`,
+         SELECT id, 'familia_permiso', $2, $3 FROM plan_terapeutico WHERE nino_id = $1
+         RETURNING plan_id`,
         [
           nino.id,
           revocar ? 'La familia revocó un permiso' : 'La familia autorizó un permiso',
           `${yo.rows[0]?.nombre ?? 'La familia'} ${revocar ? 'revocó' : 'autorizó'} el acceso de ${nuevo.persona} a la información de ${nino.inicial}.`,
         ],
       )
+      if (alerta.rows[0]) notificar?.(alerta.rows[0].plan_id)
       await auditar(c, {
         actorId: actor.id,
         accion: revocar ? 'consentimiento.revocar' : 'consentimiento.otorgar',

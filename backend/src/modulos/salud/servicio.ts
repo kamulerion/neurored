@@ -3,6 +3,7 @@ import { ApiError } from '../../errores.ts'
 import { exigirAccesoNino, registrarDenegacion, type Actor } from '../acceso/repositorio.ts'
 import type { AgenteOrquestador, ConflictoDetectado, EstrategiaActiva, TipoIndicacion } from '../agentes/orquestador.ts'
 import { auditar } from '../auditoria/auditoria.ts'
+import type { NotificarAlerta } from '../alertas/notificar.ts'
 import type { Cifrador } from '../cifrado/cifrado.ts'
 import { aDto, hoyLocal, usuarioPorId, type UsuarioDto } from '../auth/usuarios.ts'
 import { DISCIPLINAS, ts } from '../terapeuta/dto.ts'
@@ -54,7 +55,7 @@ export function tituloIndicacion(tipo: TipoIndicacion, detalle: string): string 
 /** Una indicación está en revisión mientras tenga una alerta de conflicto abierta. */
 const EN_REVISION = `EXISTS (SELECT 1 FROM alerta a WHERE a.registro_id = r.id AND a.origen = 'conflicto' AND a.revisada_en IS NULL)`
 
-export function crearServicioSalud(pool: Pool, orquestador: AgenteOrquestador, cifrador: Cifrador) {
+export function crearServicioSalud(pool: Pool, orquestador: AgenteOrquestador, cifrador: Cifrador, notificar?: NotificarAlerta) {
   const como = <T>(actor: Actor, fn: (c: Cliente) => Promise<T>) => comoUsuario(pool, actor.id, fn)
 
   async function exigirSalud(c: Cliente, actor: Actor, recurso: string): Promise<UsuarioDto> {
@@ -255,6 +256,7 @@ export function crearServicioSalud(pool: Pool, orquestador: AgenteOrquestador, c
               }),
             ],
           )
+          notificar?.(p.plan_id)
         }
         await c.query('INSERT INTO evento_ficha (plan_id, autor, accion, detalle) VALUES ($1, $2, $3, $4)', [
           p.plan_id, yo.nombreCorto, 'Registró una indicación de salud', revisar ? 'Con posible conflicto: en revisión.' : null,
