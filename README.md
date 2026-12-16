@@ -6,7 +6,7 @@ Plataforma web para acompañar a niños y niñas con desafíos en su desarrollo 
 
 Proyecto Integrado **TIHV43** (INACAP). Todos los datos son **ficticios**: no se usan datos reales de niños, niñas ni familias.
 
-> **Demo en vivo:** https://64.176.4.56.sslip.io — Vultr Santiago, HTTPS automático y datos ficticios. La operación del servidor está en [`deploy/README.md`](deploy/README.md).
+> **Demo en vivo:** https://neurored.bot.cd — Vultr Santiago, dominio propio, HTTPS automático y datos ficticios. La operación del servidor está en [`deploy/README.md`](deploy/README.md).
 
 ## Arquitectura
 

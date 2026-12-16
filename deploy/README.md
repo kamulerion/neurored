@@ -14,7 +14,9 @@ El frontend se compila con `VITE_USE_MOCKS=false` para hablar con la API real.
 
 ## Instancia de demostración
 
-- **URL:** https://64.176.4.56.sslip.io
+- **URL:** https://neurored.bot.cd
+- **Dominio:** `neurored.bot.cd`, registrado gratis en DNSHE y delegado a dynv6 (`ns1/ns2/ns3.dynv6.com`)
+- **Correo:** Resend con DKIM, SPF y CNAME verificados; remitente `no-responder@neurored.bot.cd`
 - **Proveedor:** Vultr Cloud Compute, Santiago de Chile
 - **Sistema:** Debian 13, 1 vCPU, 1 GB de RAM, 2,3 GB de swap
 - **TLS:** Let's Encrypt automático mediante Caddy
@@ -101,20 +103,22 @@ El envío SMTP se configura con estas variables:
 
 ```env
 CORREO_MODO=smtp
-SMTP_HOST=smtp.gmail.com
+SMTP_HOST=smtp.resend.com
 SMTP_PUERTO=587
-SMTP_USUARIO=cuenta@gmail.com
-SMTP_CLAVE=contraseña-de-aplicación-sin-espacios
-CORREO_REMITENTE="NeuroRed <cuenta@gmail.com>"
+SMTP_USUARIO=resend
+SMTP_CLAVE=re_...
+CORREO_REMITENTE="NeuroRed <no-responder@neurored.bot.cd>"
 ```
 
-Con Gmail hay que activar la verificación en 2 pasos y crear una **contraseña de aplicación**
-en `https://myaccount.google.com/apppasswords`; no sirve la contraseña normal de la cuenta.
-El remitente debe coincidir con el correo autenticado.
+El dominio remitente debe estar verificado en Resend (DKIM, SPF y CNAME). El usuario SMTP de
+Resend es literalmente `resend` y la contraseña es la API key. El remitente debe pertenecer al
+dominio verificado.
 
 Al crear una persona desde **Administración → Personas**, la API envía la invitación real.
-El enlace de recuperación también se envía por correo. Las alertas internas de la app todavía
-no generan correo: se muestran en la bandeja de la plataforma.
+El enlace de recuperación también se envía por correo. Cuando se crea una alerta para el plan
+(urgencia familiar, duda, cambio de permiso o conflicto de salud), la API envía un aviso genérico
+a las terapeutas activas vinculadas que tengan la preferencia `alertas` activa, sin incluir datos
+clínicos ni personales en el mensaje. Las direcciones `.test` de la demo se omiten para evitar rebotes.
 
 ## 5. Levantar el stack
 
