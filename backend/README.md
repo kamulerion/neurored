@@ -54,7 +54,7 @@ Luego crear las dos bases y apuntar `DATABASE_URL` y `TEST_DATABASE_URL` a `post
 
 ## Usuarios de prueba
 
-Los mismos del frontend (`marcela@`, `daniela@`, `rodrigo@`, `soto@`, `admin@neurored.test`…), todos con la clave `neurored-demo-2026`. Terapeutas, salud y administración piden el segundo paso: el código TOTP del secreto de demostración que imprime `npm run db:seed` (agregarlo a una app autenticadora) o el código de respaldo `NR-RESPALDO-01`, que sirve **una sola vez** por cuenta.
+Los mismos del frontend (`marcela@`, `daniela@`, `rodrigo@`, `soto@`, `admin@neurored.test`…), todos con la clave `neurored-demo-2026`. Terapeutas, salud y administración piden el segundo paso: el código TOTP del secreto de demostración que imprime `npm run db:seed` (agregarlo a una app autenticadora) o el código de respaldo `NR-RESPALDO-01`, **reutilizable sin límite** en cuentas demo `@neurored.test`. En cuentas reales, cada código de respaldo sirve una sola vez.
 
 ## Rutas
 

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import 'dotenv/config'
 import { construirApp } from '../../src/app.ts'
 import { comoUsuario, crearPool, type Pool } from '../../src/db.ts'
-import { codigoTotpActual } from '../../src/modulos/auth/credenciales.ts'
+import { codigoTotpActual, hashClave, normalizarCodigoRespaldo, sha256 } from '../../src/modulos/auth/credenciales.ts'
 import { migrar } from '../../scripts/migrar.ts'
 import { CLAVE_DEMO, CODIGO_RESPALDO_DEMO, SECRETO_TOTP_DEMO, sembrar, type Semilla } from '../../scripts/semilla.ts'
 
@@ -99,13 +99,34 @@ describe('inicio de sesión', () => {
     await ingresar('daniela@neurored.test')
   })
 
-  it('el código de respaldo sirve una sola vez', async () => {
-    const r = await post('/api/auth/ingresar', { email: 'paula@neurored.test', clave: CLAVE_DEMO })
-    const pre = `nr_2pasos=${cookie(r, 'nr_2pasos')}`
-    expect((await post('/api/auth/verificar', { codigo: CODIGO_RESPALDO_DEMO.toLowerCase() }, { cookie: pre })).statusCode).toBe(200)
-    const r2 = await post('/api/auth/ingresar', { email: 'paula@neurored.test', clave: CLAVE_DEMO })
-    const otra = await post('/api/auth/verificar', { codigo: CODIGO_RESPALDO_DEMO }, { cookie: `nr_2pasos=${cookie(r2, 'nr_2pasos')}` })
-    expect(otra.json()).toMatchObject({ error: 'codigo_invalido' })
+  it('en las cuentas demo el código de respaldo se puede usar ilimitadas veces', async () => {
+    for (let intento = 0; intento < 3; intento++) {
+      const r = await post('/api/auth/ingresar', { email: 'paula@neurored.test', clave: CLAVE_DEMO })
+      const pre = `nr_2pasos=${cookie(r, 'nr_2pasos')}`
+      const v = await post('/api/auth/verificar', { codigo: CODIGO_RESPALDO_DEMO.toLowerCase() }, { cookie: pre })
+      expect(v.statusCode, v.body).toBe(200)
+    }
+  })
+
+  it('en una cuenta real el código de respaldo sigue sirviendo una sola vez', async () => {
+    const hash = await hashClave(CLAVE_DEMO)
+    const u = await pool.query<{ id: string }>(
+      `INSERT INTO usuario (fundacion_id, rol, email, clave_hash, nombre, nombre_corto, iniciales, requiere_2_pasos, totp_secreto)
+       SELECT fundacion_id, 'salud', 'real@example.com', $1, 'Salud Real', 'Salud Real', 'SR', true, $2
+       FROM usuario WHERE email = 'soto@neurored.test' RETURNING id`,
+      [hash, SECRETO_TOTP_DEMO],
+    )
+    await pool.query('INSERT INTO codigo_respaldo (usuario_id, codigo_hash) VALUES ($1, $2)', [
+      u.rows[0]!.id,
+      sha256(normalizarCodigoRespaldo(CODIGO_RESPALDO_DEMO)),
+    ])
+    const r1 = await post('/api/auth/ingresar', { email: 'real@example.com', clave: CLAVE_DEMO })
+    const uno = await post('/api/auth/verificar', { codigo: CODIGO_RESPALDO_DEMO }, { cookie: `nr_2pasos=${cookie(r1, 'nr_2pasos')}` })
+    expect(uno.statusCode, uno.body).toBe(200)
+    const r2 = await post('/api/auth/ingresar', { email: 'real@example.com', clave: CLAVE_DEMO })
+    const dos = await post('/api/auth/verificar', { codigo: CODIGO_RESPALDO_DEMO }, { cookie: `nr_2pasos=${cookie(r2, 'nr_2pasos')}` })
+    expect(dos.statusCode).toBe(401)
+    expect(dos.json()).toMatchObject({ error: 'codigo_invalido' })
   })
 
   it('cuenta desactivada o inexistente: mismo error que una clave incorrecta', async () => {

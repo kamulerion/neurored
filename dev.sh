@@ -162,7 +162,7 @@ iniciar_todo() {
   echo "  rodrigo@neurored.test  Docente / PIE"
   echo "  soto@neurored.test     Salud (2 pasos)"
   echo "  admin@neurored.test    Administración (2 pasos)"
-  echo "  2 pasos: secreto JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP o código NR-RESPALDO-01 (un uso)."
+  echo "  2 pasos: secreto JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP o código NR-RESPALDO-01 (reutilizable en cuentas demo)."
   echo
   echo "Detener: ./dev.sh stop    Estado: ./dev.sh status    Registros: ./dev.sh logs"
 }

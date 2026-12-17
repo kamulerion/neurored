@@ -69,3 +69,11 @@ export function igualesSeguro(a: string, b: string): boolean {
 export function normalizarCodigoRespaldo(codigo: string): string {
   return codigo.trim().toUpperCase().replace(/\s+/g, '')
 }
+
+/**
+ * Cuentas de la semilla de demostración: usan el dominio reservado `.test`.
+ * En ellas el código de respaldo se puede reutilizar; en cuentas reales sirve una sola vez.
+ */
+export function esCuentaDemo(email: string): boolean {
+  return email.trim().toLowerCase().endsWith('@neurored.test')
+}

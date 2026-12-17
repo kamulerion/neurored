@@ -156,7 +156,7 @@ docker compose exec -T agentes python -c \
 Abre `https://TU_DOMINIO` y entra con las cuentas demo:
 
 - `marcela@neurored.test` / `neurored-demo-2026`
-- `admin@neurored.test` / `neurored-demo-2026` + 2 pasos (`NR-RESPALDO-01` o secreto TOTP)
+- `admin@neurored.test` / `neurored-demo-2026` + 2 pasos (`NR-RESPALDO-01`, reutilizable sin límite en cuentas demo, o secreto TOTP)
 
 ## 6. Operación
 

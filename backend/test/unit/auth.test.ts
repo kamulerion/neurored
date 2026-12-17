@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   codigoTotpActual,
+  esCuentaDemo,
   hashClave,
   normalizarCodigoRespaldo,
   nuevoSecretoTotp,
@@ -46,6 +47,13 @@ describe('verificación en 2 pasos (TOTP)', () => {
 
   it('normaliza los códigos de respaldo', () => {
     expect(normalizarCodigoRespaldo(' nr-respaldo-01 ')).toBe('NR-RESPALDO-01')
+  })
+
+  it('identifica las cuentas demo por su dominio reservado', () => {
+    expect(esCuentaDemo('paula@neurored.test')).toBe(true)
+    expect(esCuentaDemo(' Paula@NeuroRed.Test ')).toBe(true)
+    expect(esCuentaDemo('real@example.com')).toBe(false)
+    expect(esCuentaDemo('alguien@otro.test')).toBe(false)
   })
 })
 

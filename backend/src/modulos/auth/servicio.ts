@@ -3,6 +3,7 @@ import { comoSistema, ConfirmarYLanzar, type Cliente, type Pool } from '../../db
 import { ApiError } from '../../errores.ts'
 import { auditar } from '../auditoria/auditoria.ts'
 import {
+  esCuentaDemo,
   hashDeRelleno,
   normalizarCodigoRespaldo,
   sha256,
@@ -121,15 +122,26 @@ export function crearServicioAuth(pool: Pool, secretoJwt: string): ServicioAuth 
         const limpio = codigo.trim()
         let valido = !!u.totp_secreto && verificarTotp(u.totp_secreto, limpio)
         if (!valido) {
-          // Código de respaldo: sirve una sola vez.
-          const r = await c.query(
-            `UPDATE codigo_respaldo SET usado_en = now()
-             WHERE id = (SELECT id FROM codigo_respaldo WHERE usuario_id = $1 AND codigo_hash = $2 AND usado_en IS NULL LIMIT 1)
-             RETURNING id`,
-            [u.id, sha256(normalizarCodigoRespaldo(limpio))],
-          )
-          valido = r.rowCount === 1
-          if (valido) await auditar(c, { actorId: u.id, accion: 'auth.codigo_respaldo_usado', ip })
+          const codigoHash = sha256(normalizarCodigoRespaldo(limpio))
+          if (esCuentaDemo(u.email)) {
+            // En las cuentas de la demo (semilla @neurored.test) el código se puede reutilizar.
+            const r = await c.query(
+              'SELECT id FROM codigo_respaldo WHERE usuario_id = $1 AND codigo_hash = $2 LIMIT 1',
+              [u.id, codigoHash],
+            )
+            valido = r.rowCount === 1
+            if (valido) await auditar(c, { actorId: u.id, accion: 'auth.codigo_respaldo_usado', detalle: { demo: true }, ip })
+          } else {
+            // En cuentas reales, cada código de respaldo sirve una sola vez.
+            const r = await c.query(
+              `UPDATE codigo_respaldo SET usado_en = now()
+               WHERE id = (SELECT id FROM codigo_respaldo WHERE usuario_id = $1 AND codigo_hash = $2 AND usado_en IS NULL LIMIT 1)
+               RETURNING id`,
+              [u.id, codigoHash],
+            )
+            valido = r.rowCount === 1
+            if (valido) await auditar(c, { actorId: u.id, accion: 'auth.codigo_respaldo_usado', ip })
+          }
         }
         if (!valido) {
           const f = await registrarFallo(c, u.email, ip, u.id, 'codigo_2_pasos')

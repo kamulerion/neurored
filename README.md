@@ -54,7 +54,7 @@ Clave para todas: `neurored-demo-2026`.
 | `soto@neurored.test` | Salud | Sí |
 | `admin@neurored.test` | Administración | Sí |
 
-Segundo paso: secreto TOTP `JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP` o el código de respaldo `NR-RESPALDO-01` (**un solo uso por cuenta**).
+Segundo paso: secreto TOTP `JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP` o el código de respaldo `NR-RESPALDO-01`, **reutilizable sin límite** en las cuentas demo `@neurored.test`. En cuentas reales, cada código de respaldo sirve una sola vez.
 
 Para usar Claude real en lugar del proveedor simulado (solo Haiku 5.5, por costo):
 

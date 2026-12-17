@@ -183,5 +183,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   if (!url) throw new Error('Falta DATABASE_URL (ver .env.example)')
   await sembrar(url)
   console.log(`Datos ficticios cargados. Clave de todas las cuentas: ${CLAVE_DEMO}`)
-  console.log(`2 pasos: secreto TOTP ${SECRETO_TOTP_DEMO} (app autenticadora) o código de respaldo ${CODIGO_RESPALDO_DEMO} (un solo uso).`)
+  console.log(`2 pasos: secreto TOTP ${SECRETO_TOTP_DEMO} (app autenticadora) o código de respaldo ${CODIGO_RESPALDO_DEMO} (reutilizable sin límite en cuentas demo @neurored.test).`)
 }

@@ -76,7 +76,7 @@ La prueba de carga no forma parte de CI: mide `GET /api/familia/inicio` con 200 
 | «No pudimos cargar esta información» en el panel | API caída o error 500 | `./dev.sh status`; `./dev.sh logs backend`; revisar `DATABASE_URL` |
 | `ECONNREFUSED` en `/api/...` desde la app | API apagada o puerto 3001 ocupado | `./dev.sh stop && ./dev.sh start`; `ss -ltnp \| grep 3001` |
 | Agentes responden 502 o «servicio no disponible» | `agentes` apagado o `AGENTES_CLAVE` distinta | `./dev.sh logs agentes`; comparar la clave en ambos `.env` |
-| Código de 2 pasos rechazado | Reloj desincronizado o ventana vencida | Usar un código fresco (30 s) o `NR-RESPALDO-01` (un uso) |
+| Código de 2 pasos rechazado | Reloj desincronizado o ventana vencida | Usar un código fresco (30 s) o `NR-RESPALDO-01` (reutilizable en cuentas demo) |
 | E2E: «Found another Vite dev process» | Otra instancia en el mismo proyecto | El config ya usa `--bypass-lock`; detener un Vite viejo en 4173/5173 |
 | E2E: puerto 4173 ocupado | Proceso anterior colgado | `ss -ltnp \| grep 4173` y terminarlo |
 | Base en estado inconsistente para la demo | Datos de ensayos | `cd backend && npm run db:reset` y `./dev.sh restart` |
